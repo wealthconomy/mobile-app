@@ -26,6 +26,7 @@
       "infoPlist": {
         "NSPhotoLibraryUsageDescription": "Wealthconomy needs access to your photo library so you can select and upload profile photos and KYC verification documents.",
         "NSCameraUsageDescription": "Wealthconomy needs access to your camera so you can take profile photos and capture identification documents for secure KYC verification.",
+        "NSFaceIDUsageDescription": "Wealthconomy uses Face ID to securely unlock your app and protect access to your financial account.",
         "ITSAppUsesNonExemptEncryption": false
       },
       "bundleIdentifier": "com.wealthconomy.app"
@@ -38,13 +39,12 @@
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
-      "usesCleartextTraffic": true,
+      "usesCleartextTraffic": false,
       "predictiveBackGestureEnabled": false,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
-        "android.permission.RECORD_AUDIO",
         "android.permission.POST_NOTIFICATIONS"
       ]
     },

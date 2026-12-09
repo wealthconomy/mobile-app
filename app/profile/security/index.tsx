@@ -605,7 +605,9 @@ export default function SecurityScreen() {
             </Text>
             <Text className="text-[15px] text-[#666] text-center mb-8 leading-5">
               Are you sure you want to delete your account? This action is
-              irreversible and all your data will be permanently removed.
+              irreversible: your account access and personal profile will be
+              permanently deactivated, and only financial or KYC records
+              required by law will be retained.
             </Text>
 
             <View className="w-full gap-y-3">
