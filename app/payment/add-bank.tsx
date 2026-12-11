@@ -3,6 +3,7 @@ import {
   useGetSupportedBanksQuery,
   useResolveBankAccountMutation,
 } from "@/src/store/api/payoutAccountApi";
+import { useGetPublicConfigQuery } from "@/src/store/api/configApi";
 import { PayoutBank } from "@/src/types/wallet";
 import Header from "@/src/components/common/Header";
 import { Ionicons } from "@expo/vector-icons";
@@ -38,16 +39,29 @@ export default function AddBankScreen() {
 
   const { data: banksData, isLoading: loadingBanks } = useGetSupportedBanksQuery();
   const banks = banksData?.items || [];
+  const { data: publicConfigRes } = useGetPublicConfigQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+  });
+  const isManualPaymentMode =
+    String(publicConfigRes?.data?.activePaymentProvider || "").toUpperCase() ===
+    "MANUAL";
+  const [resolveFailed, setResolveFailed] = useState(false);
 
   const [resolveAccount, { isLoading: isResolving }] = useResolveBankAccountMutation();
   const [addPayoutAccount, { isLoading: isAdding }] = useAddPayoutAccountMutation();
 
-  // Auto-resolve account name on account number & bank selection
+  // Auto-resolve account name on account number & bank selection (allows manual entry in MANUAL mode or if resolve fails)
   useEffect(() => {
     let isMounted = true;
     const resolve = async () => {
       if (accountNumber.length === 10 && selectedBank?.code) {
+        if (isManualPaymentMode) {
+          setResolveError(null);
+          setResolveFailed(false);
+          return;
+        }
         setResolveError(null);
+        setResolveFailed(false);
         try {
           const payload = {
             accountNumber,
@@ -56,45 +70,64 @@ export default function AddBankScreen() {
           
           const res = await resolveAccount(payload).unwrap();
           
-          if (isMounted) {
+          if (isMounted && res?.accountName) {
             setUserName(res.accountName);
             setResolveError(null);
+            setResolveFailed(false);
+          } else if (isMounted) {
+            setResolveFailed(true);
           }
         } catch (error: any) {
           console.warn("Bank verification failed");
           if (isMounted) {
-            setUserName("");
+            setResolveFailed(true);
             setResolveError(
-              error?.data?.message ||
-                error?.message ||
-                "Unable to resolve account details. Please verify your account number."
+              "Could not auto-verify account name. Please enter the exact account holder name below."
             );
           }
         }
       } else {
         setUserName("");
         setResolveError(null);
+        setResolveFailed(false);
       }
     };
     resolve();
     return () => {
       isMounted = false;
     };
-  }, [accountNumber, selectedBank, resolveAccount]);
+  }, [accountNumber, selectedBank, isManualPaymentMode, resolveAccount]);
 
   const filteredBanks = banks.filter((bank) =>
     bank.name.toLowerCase().includes(searchQuery.toLowerCase()),
   );
 
   const handleAddBank = async () => {
-    if (!accountNumber || !selectedBank || !userName) return;
+    if (!accountNumber || !selectedBank || !userName.trim()) return;
+
+    const basePayload = {
+      accountNumber,
+      bankCode: selectedBank.code,
+      bankName: selectedBank.name,
+    };
+    const shouldSendName =
+      (isManualPaymentMode || resolveFailed) && Boolean(userName.trim());
 
     try {
-      await addPayoutAccount({
-        accountNumber,
-        bankCode: selectedBank.code,
-        bankName: selectedBank.name,
-      }).unwrap();
+      try {
+        await addPayoutAccount(
+          shouldSendName
+            ? { ...basePayload, accountName: userName.trim() }
+            : basePayload,
+        ).unwrap();
+      } catch (addErr: any) {
+        const addErrText = JSON.stringify(addErr?.data || addErr?.message || "");
+        if (shouldSendName && addErrText.toLowerCase().includes("accountname")) {
+          await addPayoutAccount(basePayload).unwrap();
+        } else {
+          throw addErr;
+        }
+      }
       Alert.alert("Success", "Bank account added successfully!");
       router.back();
     } catch (err: any) {
@@ -178,9 +211,17 @@ export default function AddBankScreen() {
               >
                 <TextInput
                   value={userName}
-                  placeholder={isResolving ? "Resolving account name..." : "Account name will appear here"}
+                  onChangeText={setUserName}
+                  autoCapitalize="words"
+                  placeholder={
+                    isResolving
+                      ? "Resolving account name..."
+                      : isManualPaymentMode || resolveFailed
+                        ? "Enter account holder full name"
+                        : "Account name will appear here"
+                  }
                   placeholderTextColor="#9CA3AF"
-                  editable={false}
+                  editable={!isResolving && (isManualPaymentMode || resolveFailed)}
                   className="text-[15px] font-semibold text-[#111827] flex-1"
                 />
                 {isResolving && (

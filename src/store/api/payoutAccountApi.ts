@@ -24,7 +24,7 @@ export const payoutAccountApi = baseApi.injectEndpoints({
         return response?.data || response;
       },
     }),
-    addPayoutAccount: builder.mutation<{ id: string }, { bankCode: string; accountNumber: string; bankName: string }>({
+    addPayoutAccount: builder.mutation<{ id: string }, { bankCode: string; accountNumber: string; bankName: string; accountName?: string }>({
       query: (body) => ({
         url: "/payout-accounts",
         method: "POST",

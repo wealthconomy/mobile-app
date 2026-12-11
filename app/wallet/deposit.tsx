@@ -9,6 +9,7 @@ import {
   useListMyMandatesQuery,
 } from "@/src/store/api/paymentApi";
 import { useGetPortfolioConfigQuery } from "@/src/store/api/portfolioApi";
+import { useGetPublicConfigQuery } from "@/src/store/api/configApi";
 import { useGetWalletSummaryQuery, walletApi } from "@/src/store/api/walletApi";
 import { useGetKycStatusQuery, useGetKycDocumentsQuery } from "@/src/store/api/kycApi";
 import { updateKycLevel } from "@/src/store/slices/authSlice";
@@ -92,6 +93,16 @@ export default function DepositScreen() {
     },
   );
 
+  const { data: publicConfigRes, isLoading: isLoadingPublicConfig } =
+    useGetPublicConfigQuery(undefined, {
+      refetchOnMountOrArgChange: true,
+    });
+  const publicConfig = publicConfigRes?.data;
+  const manualDepositAccount = publicConfig?.manualDepositAccount || null;
+  const isManualPaymentMode =
+    String(publicConfig?.activePaymentProvider || "").toUpperCase() === "MANUAL" &&
+    Boolean(manualDepositAccount);
+
   // Queries & Mutations
   const { data: mandatesResponse, isLoading: loadingMandates } =
     useListMyMandatesQuery();
@@ -174,6 +185,7 @@ export default function DepositScreen() {
   };
 
   const getTitle = () => {
+    if (isManualPaymentMode) return "Manual Bank Deposit";
     if (step === "select-method") return "Wealth Deposit";
     if (step === "use-card") return "Use Card";
     if (step === "preview") return `${wealthPlan} Preview`;
@@ -181,6 +193,10 @@ export default function DepositScreen() {
   };
 
   const handleBack = () => {
+    if (isManualPaymentMode) {
+      router.back();
+      return;
+    }
     if (step === "preview") setStep("use-card");
     else if (step === "use-card") setStep("select-method");
     else router.back();
@@ -779,6 +795,115 @@ export default function DepositScreen() {
     );
   };
 
+  const renderManualDeposit = () => {
+    if (!manualDepositAccount) return null;
+
+    return (
+      <View className="px-5 pt-4">
+        <View className="bg-[#EEF7F8] border border-[#CDE6E7] rounded-2xl p-4 mb-6 flex-row items-start">
+          <View className="w-9 h-9 rounded-full bg-[#155D5F]/15 items-center justify-center mr-3 mt-0.5">
+            <MaterialCommunityIcons name="bank-transfer" size={20} color="#155D5F" />
+          </View>
+          <View className="flex-1">
+            <Text className="text-[#155D5F] font-extrabold text-[14px] mb-1">
+              Bank Transfer Deposit
+            </Text>
+            <Text className="text-[#374151] text-[12.5px] leading-[18px]">
+              Transfer your deposit to the official Wealthconomy account below, then share your payment receipt in Support Chat so our team can verify and credit your wallet.
+            </Text>
+          </View>
+        </View>
+
+        <View className="bg-white rounded-2xl border border-gray-100 px-4 py-1 shadow-sm mb-6">
+          <InfoRow
+            label="Bank Name"
+            value={manualDepositAccount.bankName}
+            icon={
+              <MaterialCommunityIcons
+                name="bank"
+                size={20}
+                color="#155D5F"
+              />
+            }
+          />
+          <InfoRow
+            label="Account Number"
+            value={manualDepositAccount.accountNumber}
+            icon={
+              <MaterialCommunityIcons
+                name="pound"
+                size={20}
+                color="#155D5F"
+              />
+            }
+            showCopy={true}
+          />
+          <InfoRow
+            label="Account Name"
+            value={manualDepositAccount.accountName}
+            icon={<Ionicons name="person" size={20} color="#155D5F" />}
+            showCopy={true}
+          />
+        </View>
+
+        <View className="bg-[#F9FAFB] rounded-2xl border border-gray-100 p-4 mb-7">
+          <Text className="text-[#1A1A1A] font-extrabold text-[13.5px] mb-3">
+            How to complete your deposit
+          </Text>
+          <View className="gap-y-2.5">
+            <View className="flex-row items-start">
+              <View className="w-5 h-5 rounded-full bg-[#155D5F] items-center justify-center mr-2.5 mt-0.5">
+                <Text className="text-white text-[11px] font-bold">1</Text>
+              </View>
+              <Text className="text-[#4B5563] text-[12.5px] leading-[18px] flex-1">
+                Copy the account number above and transfer your desired amount from your bank app.
+              </Text>
+            </View>
+            <View className="flex-row items-start">
+              <View className="w-5 h-5 rounded-full bg-[#155D5F] items-center justify-center mr-2.5 mt-0.5">
+                <Text className="text-white text-[11px] font-bold">2</Text>
+              </View>
+              <Text className="text-[#4B5563] text-[12.5px] leading-[18px] flex-1">
+                Save or screenshot your bank transfer receipt.
+              </Text>
+            </View>
+            <View className="flex-row items-start">
+              <View className="w-5 h-5 rounded-full bg-[#155D5F] items-center justify-center mr-2.5 mt-0.5">
+                <Text className="text-white text-[11px] font-bold">3</Text>
+              </View>
+              <Text className="text-[#4B5563] text-[12.5px] leading-[18px] flex-1">
+                Tap the button below to send your receipt via Support Chat. An admin will verify and credit your wallet promptly.
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        <ThemedButton
+          title="Send Receipt via Support Chat"
+          onPress={() => router.push("/support/chat" as any)}
+          className="mb-3"
+        />
+
+        <TouchableOpacity
+          onPress={async () => {
+            await Clipboard.setStringAsync(manualDepositAccount.accountNumber);
+            Alert.alert(
+              "Account Number Copied",
+              `${manualDepositAccount.accountNumber} (${manualDepositAccount.bankName}) copied to clipboard.`,
+            );
+          }}
+          activeOpacity={0.8}
+          className="bg-[#EEF7F8] rounded-2xl py-4 flex-row items-center justify-center"
+        >
+          <Ionicons name="copy-outline" size={18} color="#155D5F" />
+          <Text className="text-[#155D5F] font-bold text-[14px] ml-2">
+            Copy Account Number
+          </Text>
+        </TouchableOpacity>
+      </View>
+    );
+  };
+
   return (
     <SafeAreaView className="flex-1 bg-white">
       <StatusBar style="dark" />
@@ -792,9 +917,19 @@ export default function DepositScreen() {
           contentContainerStyle={{ paddingBottom: 40 }}
           keyboardShouldPersistTaps="handled"
         >
-          {step === "select-method" && renderSelectMethod()}
-          {step === "use-card" && renderUseCard()}
-          {step === "preview" && renderPreview()}
+          {isLoadingPublicConfig && !publicConfig ? (
+            <View className="py-20 items-center justify-center">
+              <ActivityIndicator size="large" color="#155D5F" />
+            </View>
+          ) : isManualPaymentMode ? (
+            renderManualDeposit()
+          ) : (
+            <>
+              {step === "select-method" && renderSelectMethod()}
+              {step === "use-card" && renderUseCard()}
+              {step === "preview" && renderPreview()}
+            </>
+          )}
         </ScrollView>
       </KeyboardAwareScreen>
 

@@ -7,6 +7,7 @@ import {
   useResolveBankAccountMutation,
 } from "@/src/store/api/payoutAccountApi";
 import { useGetWalletSummaryQuery } from "@/src/store/api/walletApi";
+import { useGetPublicConfigQuery } from "@/src/store/api/configApi";
 import { useInitiateWithdrawalMutation } from "@/src/store/api/withdrawalApi";
 import { useVerifyPinMutation } from "@/src/store/api/userApi";
 import { useGetKycStatusQuery, useGetKycDocumentsQuery } from "@/src/store/api/kycApi";
@@ -61,9 +62,16 @@ export default function WithdrawScreen() {
   const [selectedPayoutAccountId, setSelectedPayoutAccountId] = useState<
     string | null
   >(null);
+  const [resolveFailed, setResolveFailed] = useState(false);
 
   // RTK Query Hooks
   const { data: walletSummary } = useGetWalletSummaryQuery();
+  const { data: publicConfigRes } = useGetPublicConfigQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+  });
+  const isManualPaymentMode =
+    String(publicConfigRes?.data?.activePaymentProvider || "").toUpperCase() ===
+    "MANUAL";
   const { data: savedPayoutsData, isLoading: isLoadingPayouts } =
     useGetUserPayoutAccountsQuery();
   const {
@@ -149,13 +157,24 @@ export default function WithdrawScreen() {
     setUserName("");
     setNarrative("");
     setSelectedPayoutAccountId(null);
+    setResolveFailed(false);
   };
 
-  // Auto-resolve bank account name from backend
+  // Auto-resolve bank account name from backend (falls back to manual entry in MANUAL mode or on resolve failure)
   useEffect(() => {
     let isMounted = true;
     const resolve = async () => {
-      if (accountNumber.length === 10 && selectedBankCode && !userName) {
+      if (selectedPayoutAccountId) {
+        setResolveFailed(false);
+        return;
+      }
+
+      if (accountNumber.length === 10 && selectedBankCode) {
+        if (isManualPaymentMode) {
+          setResolveFailed(false);
+          return;
+        }
+        setResolveFailed(false);
         try {
           const res = await resolveAccount({
             accountNumber,
@@ -163,20 +182,31 @@ export default function WithdrawScreen() {
           }).unwrap();
           if (isMounted && res?.accountName) {
             setUserName(res.accountName);
+            setResolveFailed(false);
+          } else if (isMounted) {
+            setResolveFailed(true);
           }
         } catch {
           console.warn("Verification failed");
           if (isMounted) {
-            setUserName("");
+            setResolveFailed(true);
           }
         }
+      } else {
+        setResolveFailed(false);
       }
     };
     resolve();
     return () => {
       isMounted = false;
     };
-  }, [accountNumber, selectedBankCode, resolveAccount, userName]);
+  }, [
+    accountNumber,
+    selectedBankCode,
+    selectedPayoutAccountId,
+    isManualPaymentMode,
+    resolveAccount,
+  ]);
 
   useEffect(() => {
     if (accountNumber.length === 10 && selectedBank === "Select bank") {
@@ -416,13 +446,20 @@ export default function WithdrawScreen() {
                   placeholder={
                     isVerifying
                       ? "Resolving account name..."
-                      : "Account name will appear here"
+                      : isManualPaymentMode || resolveFailed
+                        ? "Enter account holder full name"
+                        : "Account name will appear here"
                   }
                   placeholderTextColor="#9CA3AF"
                   className="bg-[#F8F8F8] p-4 rounded-xl text-[#1A1A1A] pr-12 font-semibold"
                   value={userName}
                   onChangeText={setUserName}
-                  editable={false}
+                  autoCapitalize="words"
+                  editable={
+                    !selectedPayoutAccountId &&
+                    !isVerifying &&
+                    (isManualPaymentMode || resolveFailed)
+                  }
                 />
                 {isVerifying && (
                   <View className="absolute right-4 top-4">
@@ -430,6 +467,11 @@ export default function WithdrawScreen() {
                   </View>
                 )}
               </View>
+              {!selectedPayoutAccountId && (isManualPaymentMode || resolveFailed) && (
+                <Text className="text-[#6B7280] text-[11px] mt-1.5 px-1">
+                  Enter the exact full name on this bank account so our admin can verify your withdrawal.
+                </Text>
+              )}
             </View>
 
             <View>
@@ -604,11 +646,29 @@ export default function WithdrawScreen() {
 
       // If user typed a payout account that isn't saved yet, save it first
       if (!payoutIdToUse) {
-        const addedPayout = await addPayoutAccount({
+        const basePayload = {
           accountNumber,
           bankCode: selectedBankCode,
           bankName: selectedBank,
-        }).unwrap();
+        };
+        const shouldSendName =
+          (isManualPaymentMode || resolveFailed) && Boolean(userName.trim());
+
+        let addedPayout;
+        try {
+          addedPayout = await addPayoutAccount(
+            shouldSendName
+              ? { ...basePayload, accountName: userName.trim() }
+              : basePayload,
+          ).unwrap();
+        } catch (addErr: any) {
+          const addErrText = JSON.stringify(addErr?.data || addErr?.message || "");
+          if (shouldSendName && addErrText.toLowerCase().includes("accountname")) {
+            addedPayout = await addPayoutAccount(basePayload).unwrap();
+          } else {
+            throw addErr;
+          }
+        }
         payoutIdToUse = addedPayout?.id;
       }
 
@@ -624,7 +684,11 @@ export default function WithdrawScreen() {
 
       setShowSuccess(true);
     } catch (error: any) {
-      console.error("Withdrawal error");
+      console.error("Withdrawal error:", JSON.stringify({
+        status: error?.status,
+        data: error?.data,
+        message: error?.message,
+      }));
       Alert.alert(
         "Withdrawal Failed",
         error?.data?.message ||
@@ -718,11 +782,26 @@ export default function WithdrawScreen() {
         </View>
       </View>
 
+      {isManualPaymentMode && (
+        <View className="bg-[#EEF7F8] border border-[#CDE6E7] rounded-2xl p-4 mt-10 flex-row items-start">
+          <Ionicons
+            name="time-outline"
+            size={20}
+            color="#155D5F"
+            style={{ marginRight: 10, marginTop: 1 }}
+          />
+          <Text className="text-[#374151] text-[12.5px] leading-[18px] flex-1">
+            Manual settlement is active. Once submitted, your withdrawal stays in{" "}
+            <Text className="font-bold text-[#155D5F]">Pending</Text> status until our admin team verifies and transfers funds to your selected bank account.
+          </Text>
+        </View>
+      )}
+
       <ThemedButton
         title="Confirm Withdrawal"
         onPress={handleOpenPinPrompt}
         loading={isAddingPayout || isSubmittingWithdrawal}
-        className="mt-14"
+        className={isManualPaymentMode ? "mt-6" : "mt-14"}
       />
     </Animated.View>
   );
@@ -755,12 +834,14 @@ export default function WithdrawScreen() {
               resizeMode="contain"
             />
             <Text className="text-[#1A1A1A] font-bold text-[20px] text-center mb-2">
-              Withdrawal Initiated ✅
+              {isManualPaymentMode
+                ? "Withdrawal Request Submitted ✅"
+                : "Withdrawal Initiated ✅"}
             </Text>
-            <Text className="text-[#6B7280] text-[12px] text-center mb-8 px-4">
-              Your withdrawal of ₦{formatAmount(amount)} from your wallet
-              account to {userName} ({selectedBank} - {accountNumber}) has been
-              submitted successfully.
+            <Text className="text-[#6B7280] text-[12px] text-center mb-6 px-4 leading-[18px]">
+              {isManualPaymentMode
+                ? `Your withdrawal of ₦${formatAmount(amount)} to ${userName} (${selectedBank} - ${accountNumber}) has been submitted and is currently PENDING manual settlement by our admin team. You will be notified once paid.`
+                : `Your withdrawal of ₦${formatAmount(amount)} from your wallet account to ${userName} (${selectedBank} - ${accountNumber}) has been submitted successfully.`}
             </Text>
             <ThemedButton
               title="Done"
@@ -770,6 +851,20 @@ export default function WithdrawScreen() {
               }}
               className="w-full"
             />
+            {isManualPaymentMode && (
+              <TouchableOpacity
+                onPress={() => {
+                  setShowSuccess(false);
+                  router.push("/support/chat" as any);
+                }}
+                activeOpacity={0.7}
+                className="mt-3 py-2"
+              >
+                <Text className="text-[#155D5F] font-bold text-[13px]">
+                  Need help? Message Support Chat
+                </Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
       </Modal>
