@@ -3,6 +3,7 @@ import { baseApi } from "./baseApi";
 
 export const withdrawalApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
+    /** Initiate a bank withdrawal. `amount` MUST be in kobo (e.g. ₦93,000 -> 9300000). */
     initiateWithdrawal: builder.mutation<{ id: string }, { payoutAccountId: string; amount: number; portfolioId?: string }>({
       query: (body) => ({
         url: "/withdrawals",

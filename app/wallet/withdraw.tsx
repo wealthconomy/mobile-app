@@ -676,10 +676,13 @@ export default function WithdrawScreen() {
         throw new Error("Unable to establish payout account details.");
       }
 
+      // Convert Naira input to kobo for POST /v1/withdrawals (e.g. ₦93,000 -> 9300000)
+      const amountKobo = Math.round(numericAmount * 100);
+
       // Initiate real withdrawal
       await initiateWithdrawal({
         payoutAccountId: payoutIdToUse,
-        amount: numericAmount,
+        amount: amountKobo,
       }).unwrap();
 
       setShowSuccess(true);
