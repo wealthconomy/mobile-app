@@ -19,7 +19,7 @@ export const withdrawalApi = baseApi.injectEndpoints({
       transformResponse: (response: { data: { items: Withdrawal[] } }) => response.data,
     }),
   }),
-  overrideExisting: false,
+  overrideExisting: true,
 });
 
 export const {
