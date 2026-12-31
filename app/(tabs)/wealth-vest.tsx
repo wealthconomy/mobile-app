@@ -15,6 +15,9 @@ import { useSelector } from "react-redux";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { RootState } from "../../src/store";
 import { useJoinWaitlistMutation } from "../../src/store/api/userApi";
+import { useGetKycStatusQuery, useGetKycDocumentsQuery } from "../../src/store/api/kycApi";
+import { canUserInvest, getTier3Status } from "../../src/features/kyc/utils/kycState";
+import { useRouter } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { ThemedButton } from "../../src/components/ThemedButton";
 
@@ -51,8 +54,17 @@ const INVESTMENT_CATEGORIES = [
 ];
 
 export default function WealthVestScreen() {
+  const router = useRouter();
   const user = useSelector((state: RootState) => state.auth.user);
   const [joinWaitlistApi, { isLoading: isJoining }] = useJoinWaitlistMutation();
+  const { data: kycStatusRes } = useGetKycStatusQuery(undefined, { refetchOnMountOrArgChange: true });
+  const { data: kycDocsRes } = useGetKycDocumentsQuery(undefined, { refetchOnMountOrArgChange: true });
+
+  const kycDocsPayload: any = kycDocsRes?.data;
+  const kycDocs: any = kycDocsPayload?.data || kycDocsPayload;
+  const kycStatusData = kycStatusRes?.data;
+  const isInvestAllowed = canUserInvest(kycStatusData, kycDocs, user);
+  const tier3Status = getTier3Status(kycStatusData, kycDocs, user);
 
   const [hasJoined, setHasJoined] = useState(false);
   const [waitlistPosition, setWaitlistPosition] = useState<number | null>(null);
@@ -207,6 +219,47 @@ export default function WealthVestScreen() {
             Move beyond regular saving. Start owning curated, high-yield alternative assets structured for long-term financial independence.
           </Text>
         </Animated.View>
+
+        {/* KYC Level 3 Investment Gate Banner */}
+        {!isInvestAllowed && (
+          <Animated.View
+            entering={FadeInDown.duration(400).delay(50)}
+            className="bg-[#FFF7ED] border border-[#FED7AA] rounded-[20px] p-4 mb-5 flex-row items-start"
+          >
+            <View className="w-10 h-10 rounded-full bg-[#FFEDD5] items-center justify-center mr-3 mt-0.5">
+              <Ionicons
+                name={tier3Status === "PENDING" ? "time-outline" : "lock-closed-outline"}
+                size={20}
+                color="#C2410C"
+              />
+            </View>
+            <View className="flex-1">
+              <Text className="text-[#9A3412] font-extrabold text-[14px] mb-1">
+                {tier3Status === "PENDING"
+                  ? "KYC Level 3 Under Review"
+                  : tier3Status === "REJECTED"
+                    ? "Proof of Address Rejected"
+                    : "KYC Level 3 Required to Invest"}
+              </Text>
+              <Text className="text-[#9A3412]/80 text-[12px] leading-[17px] mb-3">
+                {tier3Status === "PENDING"
+                  ? "Your Proof of Address is being reviewed. WealthVest investment access unlocks automatically once verified."
+                  : "Upload and verify your Proof of Address (KYC Level 3) to unlock WealthVest investing."}
+              </Text>
+              {tier3Status !== "PENDING" && (
+                <TouchableOpacity
+                  onPress={() => router.push("/kyc/level3-intro" as any)}
+                  activeOpacity={0.8}
+                  className="bg-[#155D5F] self-start px-4 py-2 rounded-xl"
+                >
+                  <Text className="text-white font-bold text-[12px]">
+                    {tier3Status === "REJECTED" ? "Re-upload Proof of Address" : "Complete KYC Level 3"}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          </Animated.View>
+        )}
 
         {/* Priority Waitlist Section */}
         <Animated.View

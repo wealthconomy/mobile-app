@@ -1,4 +1,5 @@
 import Header from "@/src/components/common/Header";
+import { isImpactPortfolio, formatWealthPreferenceLabel } from "@/src/utils/wealthPreference";
 import { Trophy } from "@/src/components/icons/Trophy";
 import { ThemedButton } from "@/src/components/ThemedButton";
 import {
@@ -529,7 +530,9 @@ export default function GoalDetailScreen() {
             >
               <View style={{ flex: 1 }}>
                 <Text style={styles.label}>Preference</Text>
-                <Text style={styles.value}>{goal.metadata?.wealthPreference || "Interest Based"}</Text>
+                <Text style={styles.value}>
+                  {formatWealthPreferenceLabel(goal.wealthPreference || goal.metadata?.wealthPreference)}
+                </Text>
               </View>
               <View style={{ flex: 1, alignItems: "flex-end" }}>
                 <Text style={styles.label}>Current Savings</Text>
@@ -569,10 +572,17 @@ export default function GoalDetailScreen() {
                   {isCompleted ? "COMPLETED" : (goal.status || "ACTIVE")}
                 </Text>
               </View>
-              <View style={{ flex: 1, alignItems: "flex-end" }}>
-                <Text style={styles.label}>Interest Rate</Text>
-                <Text style={styles.value}>{goalInterestRateLabel}</Text>
-              </View>
+              {!isImpactPortfolio(goal) ? (
+                <View style={{ flex: 1, alignItems: "flex-end" }}>
+                  <Text style={styles.label}>Interest Rate</Text>
+                  <Text style={styles.value}>{goalInterestRateLabel}</Text>
+                </View>
+              ) : (
+                <View style={{ flex: 1, alignItems: "flex-end" }}>
+                  <Text style={styles.label}>Mode</Text>
+                  <Text style={[styles.value, { color: TEAL }]}>Interest-Free</Text>
+                </View>
+              )}
             </View>
 
             {/* Jagged Edge Bottom */}

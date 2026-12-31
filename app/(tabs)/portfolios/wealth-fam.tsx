@@ -1,6 +1,7 @@
 import { BalanceText } from "@/src/components/common/BalanceText";
 import Header from "@/src/components/common/Header";
 import { PortfolioPreferenceMenu } from "@/src/components/common/PortfolioPreferenceMenu";
+import { isImpactPortfolio, shouldShowCategoryInterest } from "@/src/utils/wealthPreference";
 import { AppRefreshIndicator } from "@/src/components/common/AppRefreshIndicator";
 import { PortfolioDetailSkeleton } from "@/src/features/home/components/DashboardSkeletons";
 import { Ionicons } from "@expo/vector-icons";
@@ -78,10 +79,7 @@ export default function WealthFamScreen() {
   );
   const [refreshing, setRefreshing] = useState(false);
 
-  const portfolioPreference = useSelector(
-    (state: RootState) => state.portfolioPreference.fam
-  );
-  const showInterest = portfolioPreference !== "Impact Wealth";
+  const user = useSelector((state: RootState) => state.auth.user);
 
   const dispatch = useDispatch();
   const completedMap = useSelector(
@@ -186,10 +184,12 @@ export default function WealthFamScreen() {
     return amountNum.toFixed(2).replace(/\d(?=(\d{3})+\.)/g, "$&,");
   };
 
+  const ongoingInterestPlans = ongoingPlans.filter((p) => !isImpactPortfolio(p, user?.wealthPreference));
+  const showInterest = shouldShowCategoryInterest(ongoingPlans, user?.wealthPreference);
   const totalBalance = allGoals.reduce((sum, g) => sum + parseFloat(g.balance || "0"), 0);
   const tiers = (configData?.tiers || (configData as any)?.data?.tiers) as any;
-  const activeFamRate = getGroupedSubscribedRate(ongoingPlans, tiers);
-  const famRateLabel = activeFamRate != null ? `${activeFamRate}% P.A.` : undefined;
+  const activeFamRate = getGroupedSubscribedRate(ongoingInterestPlans, tiers);
+  const famRateLabel = showInterest && activeFamRate != null ? `${activeFamRate}% P.A.` : undefined;
 
   if (loading) {
     return (
@@ -207,7 +207,15 @@ export default function WealthFamScreen() {
       <Header
         title="WealthFam"
         onBack={handleBack}
-        rightElement={<PortfolioPreferenceMenu portfolioType="fam" />}
+        rightElement={
+          <PortfolioPreferenceMenu
+            portfolioType="fam"
+            portfolio={{
+              id: "fam-overview",
+              wealthPreference: showInterest ? "INTEREST_WEALTH" : "IMPACT_WEALTH",
+            }}
+          />
+        }
       />
 
       <AppRefreshIndicator refreshing={refreshing} topOffset={65} />
@@ -376,27 +384,32 @@ export default function WealthFamScreen() {
                 What's on WealthFam? 🏡✨
               </Text>
               <View>
-                {[
-                  {
-                    title: "Family Wealth Growth:",
-                    text: "Your interest rate depends on how much you save and for how long.",
-                  },
-                  {
-                    title: "Contribution & Duration Rules:",
-                    text: `Minimum target amount is ₦${minFamNairaFormatted}. Target duration ranges from ${minFamDuration} to ${maxFamDuration} days.`,
-                  },
-                  {
-                    title: "Early Liquidation Rule:",
-                    text: `Breaking a family wealth plan early incurs a penalty of ${famPenaltyRate}%.`,
-                  },
-                ].map((tip, i) => (
-                  <View key={i} className="flex-row mb-3 items-start">
+                {(showInterest
+                  ? [
+                      "Unlimited wallets to build wealth for everyone you love.",
+                      "Grow wealth with attractive returns up to 13% per annum.",
+                      "Minimum WealthFam duration of 90 days.",
+                      "You can start a WealthFam with as low as ₦1,000",
+                      "Early liquidation attracts a penalty.",
+                    ]
+                  : [
+                      "Unlimited wallets to build wealth for everyone you love.",
+                      "Build wealth towards their individual goals and aspirations.",
+                      "Minimum WealthFam duration of 90 days.",
+                      "You can start a WealthFam with as low as ₦1,000",
+                      "Early liquidation attracts a penalty.",
+                    ]
+                ).map((tip, i, arr) => (
+                  <View
+                    key={i}
+                    className={`flex-row items-start ${i < arr.length - 1 ? "mb-3" : ""}`}
+                  >
                     <Text className="mr-2 text-[12px]">✅</Text>
                     <Text
                       className="text-[12px] flex-1 leading-[17px] font-kumbh-semibold"
                       style={{ color: THEME }}
                     >
-                      <Text className="font-bold">{tip.title}</Text> {tip.text}
+                      {tip}
                     </Text>
                   </View>
                 ))}
@@ -684,10 +697,16 @@ function FamListItem({
             >
               {plan.name}
             </Text>
-            {itemRate != null ? (
+            {!isImpactPortfolio(plan) && itemRate != null ? (
               <View className="bg-[#EDE7F6] px-1.5 py-0.5 rounded-full ml-2">
                 <Text style={{ color: "#560FF1", fontSize: 9, fontWeight: "700" }}>
                   {itemRate}% P.A.
+                </Text>
+              </View>
+            ) : isImpactPortfolio(plan) ? (
+              <View className="bg-[#E6F4F4] px-1.5 py-0.5 rounded-full ml-2">
+                <Text style={{ color: "#155D5F", fontSize: 9, fontWeight: "700" }}>
+                  Impact
                 </Text>
               </View>
             ) : null}
@@ -720,15 +739,17 @@ function FamListItem({
             >
               {plan.metadata?.category || "Fam"}
             </Text>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Text
-                maxFontSizeMultiplier={1.35}
-                style={{ fontSize: 12, color: "#166534", fontWeight: "700" }}
-              >
-                Wealth growth ₦{formatAmount(growthVal.toString())}{" "}
-              </Text>
-              <ArrowUp size={12} color="#4CAF50" />
-            </View>
+            {!isImpactPortfolio(plan) && (
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Text
+                  maxFontSizeMultiplier={1.35}
+                  style={{ fontSize: 12, color: "#166534", fontWeight: "700" }}
+                >
+                  Wealth growth ₦{formatAmount(growthVal.toString())}{" "}
+                </Text>
+                <ArrowUp size={12} color="#4CAF50" />
+              </View>
+            )}
           </View>
 
           <View

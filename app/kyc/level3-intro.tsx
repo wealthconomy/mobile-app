@@ -11,13 +11,8 @@ import { useSelector } from "react-redux";
 import { RootState } from "@/src/store";
 import { useGetKycDocumentsQuery, useGetKycStatusQuery } from "@/src/store/api/kycApi";
 import {
-  isLevel2Verified as checkIsLevel2Verified,
-  isLevel2Rejected as checkIsLevel2Rejected,
-  isLevel2Pending as checkIsLevel2Pending,
-  hasLevel3AddressDoc as checkHasLevel3AddressDoc,
-  isLevel3Verified as checkIsLevel3Verified,
-  isLevel3Rejected as checkIsLevel3Rejected,
-  isLevel3Pending as checkIsLevel3Pending,
+  canSubmitLevel3,
+  getTier3Status,
   utilityRejectionText,
 } from "@/src/features/kyc/utils/kycState";
 
@@ -31,35 +26,30 @@ export default function KYCLevel3Intro() {
 
   const kycDocsPayload: any = kycDocsResponse?.data;
   const kycDocs: any = kycDocsPayload?.data || kycDocsPayload;
+  const kycStatusData = kycData?.data;
 
-  const currentLevel = kycData?.data?.currentLevel ?? user?.kycLevel ?? 1;
-  const kycStatus = kycData?.data?.status ?? user?.kycStatus;
-
-  const isLevel2Rejected = checkIsLevel2Rejected(kycDocs, user);
-  const isLevel2Verified = checkIsLevel2Verified(kycDocs, user);
-  const isLevel2Pending = checkIsLevel2Pending(kycDocs, user);
-
-  const hasLevel3AddressDoc = checkHasLevel3AddressDoc(kycDocs);
-  const isLevel3Verified = checkIsLevel3Verified(kycDocs, user);
-  const isLevel3Rejected = checkIsLevel3Rejected(kycDocs, user);
-  const isLevel3Pending = checkIsLevel3Pending(kycDocs, user);
+  const kycStatus = kycStatusData?.status ?? user?.kycStatus;
+  const canSubmit = canSubmitLevel3(kycStatusData, kycDocs, user);
+  const tier3Status = getTier3Status(kycStatusData, kycDocs, user);
+  const isLevel3Verified = tier3Status === "VERIFIED";
+  const isLevel3Rejected = tier3Status === "REJECTED";
+  const isLevel3Pending = tier3Status === "PENDING";
 
   const rejectionReason =
     utilityRejectionText(kycDocs) ||
-    (kycStatus === "REJECTED" ? (kycData?.data?.kycRejectionReason || user?.kycRejectionReason) : null) ||
+    (kycStatus === "REJECTED" ? (kycStatusData?.kycRejectionReason || user?.kycRejectionReason) : null) ||
     "Document verification was not approved. Please review and re-upload your proof of address.";
-
 
   const benefits = [
     {
-      title: "Unlimited Limits",
+      title: "Unlock WealthVest Investments",
       description:
-        "Remove all transaction and withdrawal caps for complete freedom.",
+        "Gain access to curated WealthVest investment opportunities once verified.",
       icon: <TrendingUp size={20} color={THEME_TEAL} />,
     },
     {
       title: "Global Portfolios",
-      description: "Unlock access to USD investments and international stocks.",
+      description: "Unlock access to USD investments and international opportunities.",
       icon: <Globe size={20} color={THEME_TEAL} />,
     },
     {
@@ -83,23 +73,21 @@ export default function KYCLevel3Intro() {
           >
             <View
               className="w-24 h-24 rounded-full items-center justify-center mb-6"
-              style={{ backgroundColor: isLevel2Verified ? "#F2FFFF" : "#F8FAFC" }}
+              style={{ backgroundColor: canSubmit ? "#F2FFFF" : "#F8FAFC" }}
             >
               <Ionicons
-                name={isLevel2Verified ? "location" : "lock-closed"}
+                name={canSubmit ? "location" : "lock-closed"}
                 size={48}
-                color={isLevel2Verified ? THEME_TEAL : "#94A3B8"}
+                color={canSubmit ? THEME_TEAL : "#94A3B8"}
               />
             </View>
             <Text className="text-[28px] font-semibold text-[#1A1A1A] text-center mb-2">
-              {isLevel2Verified ? "Full Verification" : "Level 3 Address (Locked)"}
+              {canSubmit ? "Proof of Address" : "Level 3 Address (Locked)"}
             </Text>
             <Text className="text-[#64748B] text-center text-[15px] leading-[22px] px-4 font-medium">
-              {isLevel2Verified
-                ? "Achieve Level 3 status by verifying your residential address for unrestricted wealth flow."
-                : isLevel2Pending
-                ? "Your Level 2 Identity Verification is currently under review. Address verification will be unlocked as soon as compliance approves Level 2."
-                : "Complete and get verified for Level 2 Identity Verification before unlocking Level 3 address verification."}
+              {canSubmit
+                ? "Verify your residential address to unlock WealthVest investments."
+                : "Submit KYC Level 1 (Government ID & Selfie) or Level 2 (BVN & Next of Kin) first to unlock Level 3 address verification."}
             </Text>
           </Animated.View>
 
@@ -195,17 +183,15 @@ export default function KYCLevel3Intro() {
               </View>
             ) : null}
 
-            {!isLevel2Verified && (
+            {!canSubmit && (
               <View className="mb-4 bg-amber-50 border border-amber-200 rounded-2xl p-4 flex-row items-center">
                 <Ionicons name="alert-circle" size={24} color="#D97706" />
                 <View className="flex-1 ml-3">
                   <Text className="text-amber-900 font-bold text-[14px]">
-                    {isLevel2Pending ? "Level 2 Verification Pending" : "Level 2 Verification Required"}
+                    Level 1 or Level 2 Required
                   </Text>
                   <Text className="text-amber-800 text-[12px] mt-0.5 leading-[17px]">
-                    {isLevel2Pending
-                      ? "Your identity documents are currently under review. Address verification unlocks automatically once verified."
-                      : "You must complete BVN, ID card, and face verification before proceeding to Level 3."}
+                    Please submit KYC Level 1 (Government ID & Selfie) or Level 2 (BVN & Next of Kin) before uploading your proof of address.
                   </Text>
                 </View>
               </View>
@@ -214,24 +200,22 @@ export default function KYCLevel3Intro() {
             <ThemedButton
               title={
                 isLevel3Verified
-                  ? "KYC Fully Verified"
+                  ? "WealthVest Unlocked"
                   : isLevel3Pending
                   ? "Verification Under Review"
                   : isLevel3Rejected
                   ? "Review & Re-upload Documents"
-                  : isLevel2Verified
+                  : canSubmit
                   ? "Continue to Address Form"
-                  : isLevel2Pending
-                  ? "View Level 2 Status"
-                  : "Complete Level 2 First"
+                  : "Complete Level 1 First"
               }
               onPress={() => {
-                if (!isLevel2Verified) {
-                  router.replace("/kyc/level2-intro");
+                if (!canSubmit) {
+                  router.replace("/kyc/level1-intro");
                   return;
                 }
                 if (isLevel3Verified) {
-                  router.replace("/(tabs)/my-account");
+                  router.replace("/(tabs)/wealth-vest");
                   return;
                 }
                 if (isLevel3Pending) {
@@ -251,10 +235,10 @@ export default function KYCLevel3Intro() {
             />
             <Text className="text-[#64748B] text-[12px] text-center mt-5 font-medium">
               {isLevel3Verified
-                ? "Full verification completed."
-                : isLevel2Verified
-                ? "Start building your global fortune today."
-                : "Higher KYC tiers grant unlimited transaction caps."}
+                ? "Proof of address verified — WealthVest is unlocked."
+                : canSubmit
+                ? "Required to unlock WealthVest investments."
+                : "Complete Level 1 first to unlock address verification."}
             </Text>
           </Animated.View>
         </View>

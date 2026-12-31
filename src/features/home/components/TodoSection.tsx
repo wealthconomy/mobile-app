@@ -15,14 +15,10 @@ import {
 } from "@/src/store/api/portfolioApi";
 import { useListGroupsQuery } from "@/src/store/api/groupApi";
 import {
-  isLevel2Verified,
-  isLevel2Rejected,
-  isLevel2Pending,
-  hasLevel2Uploads,
-  isLevel3Verified,
-  isLevel3Rejected,
-  isLevel3Pending,
-  hasLevel3AddressDoc,
+  getTier1Status,
+  getTier2Status,
+  getTier3Status,
+  canSubmitLevel3,
   idDocStatus,
   faceDocStatus,
   idRejectionText,
@@ -85,7 +81,7 @@ const TodoCard = ({
 export const TodoSection = () => {
   const isAuth = useIsAuthenticated();
   const user = useSelector((state: RootState) => state.auth.user);
-  const { kycDocs } = useKycAutoRefresh();
+  const { kycDocs, kycStatusData } = useKycAutoRefresh();
 
   const [persistedDone, setPersistedDone] = useState<{
     biometrics: boolean;
@@ -240,114 +236,113 @@ export const TodoSection = () => {
 
   if (!isAuth) return null;
 
-  const l2Verified = isLevel2Verified(kycDocs, user);
-  const l2Rejected = isLevel2Rejected(kycDocs, user);
-  const l2Pending = isLevel2Pending(kycDocs, user);
-  const l2Uploads = hasLevel2Uploads(kycDocs, user);
-
-  const l3Verified = isLevel3Verified(kycDocs, user);
-  const l3Rejected = isLevel3Rejected(kycDocs, user);
-  const l3Pending = isLevel3Pending(kycDocs, user);
-  const l3HasDoc = hasLevel3AddressDoc(kycDocs);
-
-  const hasIdUpload = Boolean(kycDocs?.idImageUrl || user?.idImageUrl);
-  const hasFaceUpload = Boolean(
-    kycDocs?.faceImageUrl ||
-    kycDocs?.selfieUrl ||
-    user?.faceImageUrl ||
-    user?.imageUrl ||
-    kycDocs?.faceVerified
-  );
+  const t1Status = getTier1Status(kycStatusData, kycDocs, user);
+  const t2Status = getTier2Status(kycStatusData, kycDocs, user);
+  const t3Status = getTier3Status(kycStatusData, kycDocs, user);
+  const allowLevel3 = canSubmitLevel3(kycStatusData, kycDocs, user);
 
   const onboardingTasks = [];
 
-  // 1. KYC Sequential Logic
-  if (!l2Verified) {
-    if (l2Rejected) {
-      const isIdRejected = idDocStatus(kycDocs) === "REJECTED";
-      const isFaceRejected = faceDocStatus(kycDocs) === "REJECTED";
-      const idReason = isIdRejected ? idRejectionText(kycDocs) : null;
-      const faceReason = isFaceRejected ? faceRejectionText(kycDocs) : null;
-      const generalReason =
-        idReason ||
-        faceReason ||
-        kycDocs?.kycRejectionReason ||
-        kycDocs?.rejectionReason ||
-        user?.kycRejectionReason;
+  // 1. 3-Tier KYC Logic: Level 1 (Deposits) -> Level 2 (Withdrawals) -> Level 3 (WealthVest)
+  if (t1Status === "REJECTED") {
+    const isIdRejected = idDocStatus(kycDocs) === "REJECTED";
+    const isFaceRejected = faceDocStatus(kycDocs) === "REJECTED";
+    const idReason = isIdRejected ? idRejectionText(kycDocs) : null;
+    const faceReason = isFaceRejected ? faceRejectionText(kycDocs) : null;
+    const specificReason =
+      isIdRejected && isFaceRejected && idReason && faceReason && idReason !== faceReason
+        ? `ID: ${idReason} | Face: ${faceReason}`
+        : idReason ||
+          faceReason ||
+          kycStatusData?.kycRejectionReason ||
+          kycDocs?.kycRejectionReason ||
+          user?.kycRejectionReason ||
+          "Please review and resubmit your ID & selfie";
 
-      const specificReason =
-        isIdRejected && isFaceRejected && idReason && faceReason && idReason !== faceReason
-          ? `ID: ${idReason} | Face: ${faceReason}`
-          : idReason || faceReason || generalReason || "Please review and resubmit your KYC documents";
+    onboardingTasks.push({
+      id: "kyc1-rejected",
+      title: "KYC Level 1 Needs Attention",
+      description: specificReason,
+      icon: <Ionicons name="alert-circle-outline" size={18} color="#DC2626" />,
+      onPress: () => router.push("/kyc/level1-intro"),
+      isComplete: false,
+    });
+  } else if (t1Status === "NOT_STARTED") {
+    onboardingTasks.push({
+      id: "kyc1",
+      title: "Complete KYC Level 1",
+      description: "Scan your Government ID & selfie to unlock deposits",
+      icon: <Ionicons name="id-card-outline" size={18} color="#1A1A1A" />,
+      onPress: () => router.push("/kyc/level1-intro"),
+      isComplete: false,
+    });
+  } else if (t1Status === "PENDING") {
+    onboardingTasks.push({
+      id: "kyc1-pending",
+      title: "KYC Level 1 In Review",
+      description: "Deposits are unlocked while we verify your ID & selfie",
+      icon: <Ionicons name="time-outline" size={18} color="#D97706" />,
+      onPress: () => router.push("/kyc/level1-intro"),
+      isComplete: false,
+    });
+  }
 
-      onboardingTasks.push({
-        id: "kyc-rejected",
-        title: "KYC Needs Attention",
-        description: specificReason,
-        icon: <Ionicons name="alert-circle-outline" size={18} color="#DC2626" />,
-        onPress: () => router.push("/kyc/level2-intro"),
-        isComplete: false,
-      });
-    } else if (l2Pending) {
-      onboardingTasks.push({
-        id: "kyc-pending",
-        title: "KYC Under Review",
-        description: "Your documents are currently being verified by compliance",
-        icon: <Ionicons name="time-outline" size={18} color="#D97706" />,
-        onPress: () => router.push("/kyc/level2-intro"),
-        isComplete: false,
-      });
-    } else if (!l2Uploads && (user?.kycStatus === "PENDING" || user?.kycStatus === "pending" || hasIdUpload || hasFaceUpload)) {
-      onboardingTasks.push({
-        id: "kyc-incomplete",
-        title: "Complete KYC Level 2",
-        description: !hasIdUpload
-          ? "Upload your Government ID to complete verification"
-          : "Complete your live face scan to finish verification",
-        icon: <Ionicons name="alert-circle-outline" size={18} color="#D97706" />,
-        onPress: () => router.push("/kyc/level2-intro"),
-        isComplete: false,
-      });
-    } else {
-      onboardingTasks.push({
-        id: "kyc2",
-        title: "Proceed to level 2",
-        description: "Complete your KYC registration to enable withdrawal",
-        icon: <Ionicons name="id-card-outline" size={18} color="#1A1A1A" />,
-        onPress: () => router.push("/kyc/level2-intro"),
-        isComplete: false,
-      });
-    }
-  } else {
-    // Level 2 is verified -> Level 3 cards
-    if (l3Verified) {
-      // Level 3 verified -> no KYC card
-    } else if (l3Rejected) {
+  if (t2Status === "REJECTED") {
+    onboardingTasks.push({
+      id: "kyc2-rejected",
+      title: "KYC Level 2 Needs Attention",
+      description: kycStatusData?.kycRejectionReason || "Please review and resubmit your BVN & Next of Kin",
+      icon: <Ionicons name="alert-circle-outline" size={18} color="#DC2626" />,
+      onPress: () => router.push("/kyc/level2-intro"),
+      isComplete: false,
+    });
+  } else if (t2Status === "PENDING") {
+    onboardingTasks.push({
+      id: "kyc2-pending",
+      title: "KYC Level 2 Under Review",
+      description: "Your BVN & Next of Kin are being verified",
+      icon: <Ionicons name="time-outline" size={18} color="#D97706" />,
+      onPress: () => router.push("/kyc/level2-intro"),
+      isComplete: false,
+    });
+  } else if (t2Status === "NOT_STARTED" && t1Status !== "NOT_STARTED") {
+    onboardingTasks.push({
+      id: "kyc2",
+      title: "Complete KYC Level 2",
+      description: "Add BVN & Next of Kin to enable withdrawals",
+      icon: <Ionicons name="shield-outline" size={18} color="#1A1A1A" />,
+      onPress: () => router.push("/kyc/level2-intro"),
+      isComplete: false,
+    });
+  }
+
+  if (allowLevel3 && t3Status !== "VERIFIED") {
+    if (t3Status === "REJECTED") {
       onboardingTasks.push({
         id: "kyc3-rejected",
         title: "Address Needs Attention",
         description:
           kycDocs?.utilityRejectionReason ||
           user?.kycRejectionReason ||
-          "Please review and resubmit your address document",
+          "Please review and resubmit your proof of address",
         icon: <Ionicons name="alert-circle-outline" size={18} color="#DC2626" />,
         onPress: () => router.push("/kyc/level3-intro"),
         isComplete: false,
       });
-    } else if (l3Pending) {
+    } else if (t3Status === "PENDING") {
       onboardingTasks.push({
         id: "kyc3-pending",
         title: "Address Under Review",
-        description: "Your Level 3 address documents are being verified",
+        description: "Your Level 3 proof of address is being verified",
         icon: <Ionicons name="time-outline" size={18} color="#D97706" />,
         onPress: () => router.push("/kyc/level3-intro"),
         isComplete: false,
       });
-    } else if (!l3HasDoc) {
+    } else {
       onboardingTasks.push({
         id: "kyc3",
-        title: "Proceed to level 3",
-        description: "Upgrade your account for higher limits and features",
+        title: "Proceed to Level 3",
+        description: "Verify your address to unlock WealthVest investing",
         icon: (
           <Ionicons name="shield-checkmark-outline" size={18} color="#1A1A1A" />
         ),

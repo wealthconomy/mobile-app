@@ -131,7 +131,7 @@ export const Step3ScanSuccessful: React.FC<Step3ScanSuccessfulProps> = ({
           {/* Header Title & Subtitle exactly matching Image 2 */}
           <KycSectionHeader
             title="Scanning successful"
-            subtitle="Please check your data before\nsubmitting it"
+            subtitle={"Please check your data before\nsubmitting it"}
           />
 
           {/* Overhanging Floating ID Card Thumbnail Area */}
@@ -168,14 +168,6 @@ export const Step3ScanSuccessful: React.FC<Step3ScanSuccessfulProps> = ({
             <KycFormInput
               label="Full Name"
               value={data.firstName}
-              editable={false}
-              bgVariant="white"
-            />
-
-            {/* Date of Birth (Display only from Step 1) */}
-            <KycFormInput
-              label="Date of Birth"
-              value={data.dateOfBirth}
               editable={false}
               bgVariant="white"
             />

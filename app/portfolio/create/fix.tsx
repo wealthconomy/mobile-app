@@ -1274,6 +1274,9 @@ export default function CreateFixScreen() {
         maturityDate: maturity.toISOString(),
         autoSaveEnabled: false,
         autoSaveSource: "WALLET" as const,
+        wealthPreference: (wealthPreference === "Impact Wealth"
+          ? "IMPACT_WEALTH"
+          : "INTEREST_WEALTH") as "IMPACT_WEALTH" | "INTEREST_WEALTH",
         pin,
         metadata: {
           durationDays: durDays,

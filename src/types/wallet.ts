@@ -25,6 +25,8 @@ export interface WalletSummary {
   bankSlug: any;
   bankCode: any;
   provider: any;
+  wealthPreference?: string | null;
+  wealthPreferenceChangedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

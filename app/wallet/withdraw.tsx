@@ -12,7 +12,7 @@ import { useInitiateWithdrawalMutation } from "@/src/store/api/withdrawalApi";
 import { useVerifyPinMutation } from "@/src/store/api/userApi";
 import { useGetKycStatusQuery, useGetKycDocumentsQuery } from "@/src/store/api/kycApi";
 import { updateKycLevel } from "@/src/store/slices/authSlice";
-import { isLevel2Verified } from "@/src/features/kyc/utils/kycState";
+import { canUserWithdraw } from "@/src/features/kyc/utils/kycState";
 import { PasscodeKeypad } from "@/src/components/common/PasscodeKeypad";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { PayoutAccount, PayoutBank } from "@/src/types/wallet";
@@ -128,19 +128,10 @@ export default function WithdrawScreen() {
 
   const kycDocsPayload: any = kycDocsResponse?.data;
   const kycDocs: any = kycDocsPayload?.data || kycDocsPayload;
-  const currentKycLevel = kycData?.data?.currentLevel ?? user?.kycLevel ?? 1;
-  const kycStatus = String(kycData?.data?.status || user?.kycStatus || "").toUpperCase();
+  const kycStatusData = kycData?.data;
 
-  const isKycVerified =
-    isLevel2Verified(kycDocs, user) ||
-    (currentKycLevel >= 2 && (kycStatus === "VERIFIED" || kycStatus === "APPROVED"));
-
-  useEffect(() => {
-    if (isKycVerified && (user?.kycLevel || 1) < 2) {
-      dispatch(updateKycLevel(2));
-      AsyncStorage.setItem("@wealth_kyc_level_2_completed", "true").catch(() => {});
-    }
-  }, [isKycVerified, user?.kycLevel, dispatch]);
+  // Withdrawals require KYC Level 2 (BVN + DOB + Next of Kin)
+  const isKycVerified = canUserWithdraw(kycStatusData, kycDocs, user);
 
   const formatAmount = (val: string) => {
     if (!val) return "0.00";
@@ -880,13 +871,13 @@ export default function WithdrawScreen() {
               <Ionicons name="shield-outline" size={34} color="#155D5F" />
             </View>
             <Text className="text-[#1A1A1A] font-extrabold text-[20px] text-center mb-2">
-              Identity Verification Required
+              Complete KYC Level 2 to Withdraw
             </Text>
             <Text className="text-[#64748B] text-[13.5px] text-center mb-6 leading-[20px]">
-              To enable withdrawals and protect your funds, Central Bank guidelines require you to complete KYC Level 2 identity verification.
+              Please complete KYC Level 2 (BVN and Next of Kin details) before withdrawing funds from your wallet.
             </Text>
             <ThemedButton
-              title="Verify Identity Now"
+              title="Complete Level 2 Now"
               onPress={() => {
                 router.replace("/kyc/level2-intro");
               }}

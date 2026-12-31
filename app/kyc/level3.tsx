@@ -11,11 +11,8 @@ import { useGetMyProfileQuery, useUpdateMyProfileMutation } from "@/src/store/ap
 import { useImageUpload } from "@/src/hooks/useImageUpload";
 import Header from "@/src/components/common/Header";
 import {
-  isLevel2Verified as checkIsLevel2Verified,
-  isLevel3Verified as checkIsLevel3Verified,
-  isLevel3Rejected as checkIsLevel3Rejected,
-  isLevel3Pending as checkIsLevel3Pending,
-  hasLevel3AddressDoc as checkHasLevel3AddressDoc,
+  canSubmitLevel3,
+  getTier3Status,
   utilityRejectionText,
 } from "@/src/features/kyc/utils/kycState";
 
@@ -44,25 +41,24 @@ export default function KYCLevel3Screen() {
   const kycPayload: any = kycDocsResponse?.data;
   const kycData: any = kycPayload?.data || kycPayload;
 
-  const currentLevel = kycStatusResponse?.data?.currentLevel ?? user?.kycLevel ?? 1;
-
-  const isLevel2Verified = checkIsLevel2Verified(kycData, user);
-  const hasLevel3AddressDoc = checkHasLevel3AddressDoc(kycData);
-  const isLevel3Verified = checkIsLevel3Verified(kycData, user);
-  const isLevel3Rejected = checkIsLevel3Rejected(kycData, user);
-  const isLevel3Pending = checkIsLevel3Pending(kycData, user);
+  const kycStatusData = kycStatusResponse?.data;
+  const canSubmit = canSubmitLevel3(kycStatusData, kycData, user);
+  const tier3Status = getTier3Status(kycStatusData, kycData, user);
+  const isLevel3Verified = tier3Status === "VERIFIED";
+  const isLevel3Rejected = tier3Status === "REJECTED";
+  const isLevel3Pending = tier3Status === "PENDING";
 
   const [step, setStep] = useState<1 | 2>(1);
 
   useEffect(() => {
-    // Only redirect if both queries have responded AND Level 2 is genuinely unverified
-    if (kycStatusResponse && kycDocsResponse && !isLevel2Verified) {
-      router.replace("/kyc/level2-intro");
+    // Allow Level 3 submission once Level 1 OR Level 2 is submitted
+    if (kycStatusResponse && kycDocsResponse && !canSubmit) {
+      router.replace("/kyc/level1-intro");
       return;
     }
 
     if (isLevel3Verified && step < 2) {
-      router.replace("/(tabs)/my-account");
+      router.replace("/(tabs)/wealth-vest");
       return;
     }
 
@@ -70,7 +66,7 @@ export default function KYCLevel3Screen() {
       router.replace("/kyc/level3-intro");
       return;
     }
-  }, [kycStatusResponse, kycDocsResponse, isLevel2Verified, isLevel3Verified, isLevel3Pending, step, router]);
+  }, [kycStatusResponse, kycDocsResponse, canSubmit, isLevel3Verified, isLevel3Pending, step, router]);
   const [proofOfAddress, setProofOfAddress] = useState<string | null>(null);
   const [proofOfAddressName, setProofOfAddressName] = useState<string | null>(null);
   const [passport, setPassport] = useState<string | null>(null);

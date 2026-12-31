@@ -443,6 +443,11 @@ function RootLayoutNav() {
               options={{ headerShown: false }}
             />
             <Stack.Screen
+              name="kyc/level1-intro"
+              options={{ headerShown: false }}
+            />
+            <Stack.Screen name="kyc/level1" options={{ headerShown: false }} />
+            <Stack.Screen
               name="kyc/level2-intro"
               options={{ headerShown: false }}
             />

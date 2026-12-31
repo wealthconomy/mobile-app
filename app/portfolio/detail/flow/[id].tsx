@@ -1,4 +1,5 @@
 import Header from "@/src/components/common/Header";
+import { isImpactPortfolio, formatWealthPreferenceLabel } from "@/src/utils/wealthPreference";
 import { ThemedButton } from "@/src/components/ThemedButton";
 import {
   KeyboardDoneAccessory,
@@ -584,10 +585,17 @@ export default function FlowDetailScreen() {
                 <Text style={styles.label}>Current Balance</Text>
                 <Text style={styles.value}>₦{formatAmount(displayBalance)}</Text>
               </View>
-              <View style={{ flex: 1, alignItems: "flex-end" }}>
-                <Text style={styles.label}>Interest Rate</Text>
-                <Text style={styles.value}>{flowInterestRateLabel}</Text>
-              </View>
+              {!isImpactPortfolio(plan) ? (
+                <View style={{ flex: 1, alignItems: "flex-end" }}>
+                  <Text style={styles.label}>Interest Rate</Text>
+                  <Text style={styles.value}>{flowInterestRateLabel}</Text>
+                </View>
+              ) : (
+                <View style={{ flex: 1, alignItems: "flex-end" }}>
+                  <Text style={styles.label}>Mode</Text>
+                  <Text style={[styles.value, { color: TEAL }]}>Interest-Free</Text>
+                </View>
+              )}
             </View>
 
             {/* Row 3: Status & End Date */}
@@ -620,7 +628,9 @@ export default function FlowDetailScreen() {
             >
               <View style={{ flex: 1 }}>
                 <Text style={styles.label}>Preference</Text>
-                <Text style={styles.value}>{plan.metadata?.wealthPreference || "Interest Based"}</Text>
+                <Text style={styles.value}>
+                  {formatWealthPreferenceLabel(plan.wealthPreference || plan.metadata?.wealthPreference)}
+                </Text>
               </View>
               <View style={{ flex: 1, alignItems: "flex-end" }}>
                 <Text style={styles.label}>Funding Source</Text>

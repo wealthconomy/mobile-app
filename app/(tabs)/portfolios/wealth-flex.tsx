@@ -71,11 +71,13 @@ import {
 } from "@/src/store/api/walletApi";
 import { WalletTransaction } from "@/src/types/wallet";
 import { useInterestQuote } from "@/src/hooks/useInterestQuote";
+import { isImpactPortfolio } from "@/src/utils/wealthPreference";
 import {
   getCleanTransactionTitle,
 } from "@/src/utils/formatters";
 
 export default function WealthFlexScreen() {
+  const user = useSelector((state: RootState) => state.auth.user);
   const [showBalance, setShowBalance] = useState(true);
   const [showTips, setShowTips] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -105,6 +107,18 @@ export default function WealthFlexScreen() {
   });
 
   const flexPortfolio = data?.items?.[0];
+  const flexPreferenceTarget =
+    flexPortfolio ||
+    (walletData?.id
+      ? {
+          id: walletData.id,
+          wealthPreference:
+            walletData.wealthPreference ?? user?.wealthPreference ?? undefined,
+          wealthPreferenceChangedAt:
+            walletData.wealthPreferenceChangedAt ?? null,
+          createdAt: walletData.createdAt,
+        }
+      : null);
 
   const { data: txData, refetch: refetchTx } = useGetWalletTransactionsQuery({
     limit: 3,
@@ -165,7 +179,9 @@ export default function WealthFlexScreen() {
   const portfolioPreference = useSelector(
     (state: RootState) => state.portfolioPreference.flex,
   );
-  const showInterest = portfolioPreference !== "Impact Wealth";
+  const showInterest = flexPreferenceTarget
+    ? !isImpactPortfolio(flexPreferenceTarget, user?.wealthPreference)
+    : portfolioPreference !== "Impact Wealth";
 
   if (loading) {
     return (
@@ -174,7 +190,12 @@ export default function WealthFlexScreen() {
         <Header
           title="WealthFlex"
           onBack={handleBack}
-          rightElement={<PortfolioPreferenceMenu portfolioType="flex" />}
+          rightElement={
+            <PortfolioPreferenceMenu
+              portfolioType="flex"
+              portfolio={flexPreferenceTarget}
+            />
+          }
         />
         <PortfolioDetailSkeleton />
       </SafeAreaView>
@@ -187,7 +208,12 @@ export default function WealthFlexScreen() {
       <Header
         title="WealthFlex"
         onBack={handleBack}
-        rightElement={<PortfolioPreferenceMenu portfolioType="flex" />}
+        rightElement={
+          <PortfolioPreferenceMenu
+            portfolioType="flex"
+            portfolio={flexPreferenceTarget}
+          />
+        }
       />
 
       <AppRefreshIndicator refreshing={refreshing} topOffset={65} />
@@ -272,6 +298,12 @@ export default function WealthFlexScreen() {
                   <View className="bg-[#E8F5E9] px-2 py-0.5 rounded-full">
                     <Text className="text-[#2E7D32] text-[10px] font-kumbh-bold">
                       {flexRateLabel}
+                    </Text>
+                  </View>
+                ) : !showInterest ? (
+                  <View className="bg-[#E6F4F4] px-2 py-0.5 rounded-full">
+                    <Text className="text-[#155D5F] text-[10px] font-kumbh-bold">
+                      Impact Wealth
                     </Text>
                   </View>
                 ) : null}
@@ -367,42 +399,32 @@ export default function WealthFlexScreen() {
             </Text>
 
             <View>
-              <View className="flex-row mb-3 items-start">
-                <Text className="mr-2 text-[13px]">👉</Text>
-                <Text
-                  className="text-[13px] flex-1 leading-[18px] font-kumbh-semibold"
-                  style={{ color: "#991B1B" }}
+              {(showInterest
+                ? [
+                    "WealthFlex gives you the flexibility to build wealth and stay prepared for emergencies",
+                    "Enjoy up to 5 withdrawals per month without any penalty",
+                    "Grow your wealth at 10% per annum",
+                    "You can start your wealth-building journey with as low as ₦1,000.",
+                  ]
+                : [
+                    "WealthFlex gives you the flexibility to build wealth and stay prepared for emergencies",
+                    "Enjoy up to 5 withdrawals per month without any penalty",
+                    "Save consistently while making provisions for unexpected financial needs",
+                  ]
+              ).map((tip, i, arr) => (
+                <View
+                  key={i}
+                  className={`flex-row items-start ${i < arr.length - 1 ? "mb-3" : ""}`}
                 >
-                  <Text className="font-bold">Fast Funding:</Text> Use "Deposit
-                  Funds" to see your unique wealth account details for the
-                  fastest deposit experience.
-                </Text>
-              </View>
-
-              <View className="flex-row mb-3 items-start">
-                <Text className="mr-2 text-[13px]">👉</Text>
-                <Text
-                  className="text-[13px] flex-1 leading-[18px] font-kumbh-semibold"
-                  style={{ color: "#991B1B" }}
-                >
-                  <Text className="font-bold">Instant Impact:</Text> Watch your
-                  funds reflect in seconds. {flexRateLabel ? `Currently earning ${flexRateLabel}${flexTierName ? ` (${flexTierName})` : ""}, based on your wallet balance.` : "Your interest rate depends on your balance."}
-                </Text>
-              </View>
-
-              <View className="flex-row items-start">
-                <Text className="mr-2 text-[13px]">👉</Text>
-                <Text
-                  className="text-[13px] flex-1 leading-[18px] font-kumbh-semibold"
-                  style={{ color: "#991B1B" }}
-                >
-                  <Text className="font-bold">Deposit Limits:</Text> Minimum
-                  deposit is{" "}
-                  <Text className="font-bold">₦{minDepositNaira}</Text> and
-                  maximum is{" "}
-                  <Text className="font-bold">₦{maxDepositNaira}</Text>.
-                </Text>
-              </View>
+                  <Text className="mr-2 text-[13px]">👉</Text>
+                  <Text
+                    className="text-[13px] flex-1 leading-[18px] font-kumbh-semibold"
+                    style={{ color: "#991B1B" }}
+                  >
+                    {tip}
+                  </Text>
+                </View>
+              ))}
             </View>
           </View>
         )}

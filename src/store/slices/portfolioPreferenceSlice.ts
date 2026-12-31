@@ -1,7 +1,7 @@
 import { createSlice, PayloadAction } from "@reduxjs/toolkit";
 
 export type PortfolioType = "flex" | "fix" | "goal" | "fam" | "flow" | "group";
-export type WealthPreference = "Interest Based" | "Impact Wealth" | "Mixed";
+export type WealthPreference = "Interest Based" | "Impact Wealth";
 
 type PortfolioPreferenceState = {
   [key in PortfolioType]: WealthPreference;

@@ -3,23 +3,14 @@ import { ThemedButton } from "@/src/components/ThemedButton";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { CheckCircle2, ShieldCheck, Zap } from "lucide-react-native";
-import { Alert, ScrollView, Text, View } from "react-native";
+import { CheckCircle2, ShieldCheck, Users, Zap } from "lucide-react-native";
+import { ScrollView, Text, View } from "react-native";
 import Animated, { FadeInDown, FadeInUp } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSelector } from "react-redux";
 import { RootState } from "@/src/store";
 import { useGetKycDocumentsQuery, useGetKycStatusQuery } from "@/src/store/api/kycApi";
-import {
-  idDocStatus,
-  faceDocStatus,
-  idRejectionText,
-  faceRejectionText,
-  isLevel2Verified as checkIsLevel2Verified,
-  isLevel2Rejected as checkIsLevel2Rejected,
-  isLevel2Pending as checkIsLevel2Pending,
-  hasLevel2Uploads,
-} from "@/src/features/kyc/utils/kycState";
+import { getTier2Status, canUserWithdraw } from "@/src/features/kyc/utils/kycState";
 
 const THEME_TEAL = "#155D5F";
 
@@ -31,72 +22,34 @@ export default function KYCLevel2Intro() {
 
   const kycDocsPayload: any = kycDocsResponse?.data;
   const kycDocs: any = kycDocsPayload?.data || kycDocsPayload;
+  const kycStatusData = kycStatusResponse?.data;
 
-  const currentLevel = kycStatusResponse?.data?.currentLevel ?? user?.kycLevel ?? 1;
-  const kycStatus = kycStatusResponse?.data?.status ?? user?.kycStatus;
+  const tier2Status = getTier2Status(kycStatusData, kycDocs, user);
+  const withdrawAllowed = canUserWithdraw(kycStatusData, kycDocs, user);
+  const isLevel2Complete = tier2Status === "VERIFIED" || withdrawAllowed;
+  const isLevel2Pending = !isLevel2Complete && tier2Status === "PENDING";
+  const isLevel2Rejected = !isLevel2Complete && tier2Status === "REJECTED";
 
-  const isIdRejected = idDocStatus(kycDocs) === "REJECTED";
-  const isFaceRejected = faceDocStatus(kycDocs) === "REJECTED";
-  const isLevel2Rejected = checkIsLevel2Rejected(kycDocs, user);
-  const isLevel2Complete = checkIsLevel2Verified(kycDocs, user);
-
-  // Extract specific rejection reasons
-  const idReason = isIdRejected ? idRejectionText(kycDocs) : null;
-  const faceReason = isFaceRejected ? faceRejectionText(kycDocs) : null;
-  const generalReason =
-    idReason ||
-    faceReason ||
+  const rejectionReason =
+    kycStatusData?.kycRejectionReason ||
     kycDocs?.kycRejectionReason ||
     kycDocs?.rejectionReason ||
-    kycStatusResponse?.data?.kycRejectionReason ||
-    (kycStatusResponse?.data as any)?.reason ||
-    user?.kycRejectionReason ||
-    user?.rejectionReason ||
-    (user as any)?.reason;
-
-  const specificRejectionReason =
-    isIdRejected && isFaceRejected && idReason && faceReason && idReason !== faceReason
-      ? `ID: ${idReason} | Face: ${faceReason}`
-      : idReason || faceReason || generalReason;
-
-  const rejectionDetail =
-    isIdRejected && isFaceRejected
-      ? "ID Document & Face Selfie were both rejected"
-      : isIdRejected
-      ? "Government ID was rejected"
-      : isFaceRejected
-      ? "Live Face Selfie was rejected"
-      : "Level 2 Verification was rejected";
-
-  const hasIdUpload = Boolean(kycDocs?.idImageUrl || user?.idImageUrl);
-  const hasFaceUpload = Boolean(
-    kycDocs?.faceImageUrl ||
-    kycDocs?.selfieUrl ||
-    user?.faceImageUrl ||
-    user?.imageUrl ||
-    kycDocs?.faceVerified
-  );
-  const hasAllLevel2Data = hasLevel2Uploads(kycDocs, user);
-
-  // It is ONLY truly in review if the user has actually uploaded BOTH required documents!
-  const isLevel2Pending = checkIsLevel2Pending(kycDocs, user);
-
-  const isLevel2Incomplete = !isLevel2Complete && !isLevel2Rejected && !hasAllLevel2Data;
+    user?.kycRejectionReason;
 
   const benefits = [
     {
       title: "Unlock Withdrawals",
-      description: "Enable withdrawals up to ₦1,000,000 daily.",
+      description: "Withdraw funds directly to your verified bank account.",
       icon: <Zap size={20} color={THEME_TEAL} />,
     },
     {
-      title: "Premium Investing",
-      description: "Access specialized investment goals and portfolios.",
-      icon: <Zap size={20} color={THEME_TEAL} />,
+      title: "Account Recovery & Next of Kin",
+      description: "Safeguard your wealth with verified beneficiary details.",
+      icon: <Users size={20} color={THEME_TEAL} />,
     },
     {
-      title: "Enhanced Security",
-      description: "Protect your account with verified identity status.",
+      title: "Regulatory Protection",
+      description: "Satisfies CBN Bank Verification Number requirements.",
       icon: <ShieldCheck size={20} color={THEME_TEAL} />,
     },
   ];
@@ -104,7 +57,7 @@ export default function KYCLevel2Intro() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "white" }} edges={["top"]}>
       <StatusBar style="dark" />
-      <Header title="Identity Verification" onBack={() => router.back()} />
+      <Header title="KYC Level 2" onBack={() => router.back()} />
 
       <ScrollView showsVerticalScrollIndicator={false} className="flex-1">
         <View className="px-6 py-8">
@@ -113,14 +66,13 @@ export default function KYCLevel2Intro() {
             className="items-center mb-10"
           >
             <View className="w-24 h-24 bg-[#F2FFFF] rounded-full items-center justify-center mb-6">
-              <Ionicons name="id-card" size={48} color={THEME_TEAL} />
+              <Ionicons name="shield-checkmark" size={48} color={THEME_TEAL} />
             </View>
             <Text className="text-[28px] font-semibold text-[#1A1A1A] text-center mb-2">
-              Verify Identity
+              Enable Withdrawals
             </Text>
             <Text className="text-[#64748B] text-center text-[15px] leading-[22px] px-4 font-medium">
-              Complete Level 2 verification to expand your wealth management
-              capabilities.
+              Complete Level 2 verification with your BVN, date of birth, and Next of Kin details to withdraw funds.
             </Text>
           </Animated.View>
 
@@ -161,13 +113,19 @@ export default function KYCLevel2Intro() {
             <View className="flex-row items-center mb-3">
               <CheckCircle2 size={18} color={THEME_TEAL} />
               <Text className="text-[#1A1A1A] ml-3 font-medium text-[14px]">
-                Government ID (NIN, Driver's License, or International Passport)
+                11-digit Bank Verification Number (BVN)
+              </Text>
+            </View>
+            <View className="flex-row items-center mb-3">
+              <CheckCircle2 size={18} color={THEME_TEAL} />
+              <Text className="text-[#1A1A1A] ml-3 font-medium text-[14px]">
+                Date of Birth
               </Text>
             </View>
             <View className="flex-row items-center">
               <CheckCircle2 size={18} color={THEME_TEAL} />
               <Text className="text-[#1A1A1A] ml-3 font-medium text-[14px]">
-                Live Face Capture (Selfie)
+                Next of Kin (Full Name, Relationship, Phone)
               </Text>
             </View>
           </Animated.View>
@@ -181,10 +139,10 @@ export default function KYCLevel2Intro() {
                 <Ionicons name="checkmark-circle" size={24} color="#15803D" />
                 <View className="flex-1 ml-3">
                   <Text className="text-emerald-900 font-bold text-[14px]">
-                    Level 2 Verified ✅
+                    Level 2 Verified
                   </Text>
                   <Text className="text-emerald-800 text-[12px] mt-0.5 leading-[17px]">
-                    Your identity has been verified. You can now proceed to Level 3 Address Verification.
+                    Withdrawals are enabled. Proceed to Level 3 (Proof of Address) to unlock WealthVest investments.
                   </Text>
                 </View>
               </View>
@@ -193,10 +151,10 @@ export default function KYCLevel2Intro() {
                 <Ionicons name="time" size={24} color="#D97706" />
                 <View className="flex-1 ml-3">
                   <Text className="text-amber-900 font-bold text-[14px]">
-                    Verification In Review ⏳
+                    Level 2 In Review
                   </Text>
                   <Text className="text-amber-800 text-[12px] mt-0.5 leading-[17px]">
-                    Your ID and live face selfie have been submitted and are currently being reviewed by compliance.
+                    Your BVN and Next of Kin details are currently being verified. You will be notified once withdrawals are unlocked.
                   </Text>
                 </View>
               </View>
@@ -205,28 +163,12 @@ export default function KYCLevel2Intro() {
                 <Ionicons name="alert-circle" size={24} color="#DC2626" style={{ marginTop: 2 }} />
                 <View className="flex-1 ml-3">
                   <Text className="text-red-900 font-bold text-[14px]">
-                    {rejectionDetail} ⚠️
+                    Action Required
                   </Text>
                   <Text className="text-red-800 text-[13px] mt-1 leading-[18px]">
-                    {specificRejectionReason
-                      ? `Reason: "${specificRejectionReason}". Please re-take with clearer framing and re-submit.`
-                      : "One or more of your identity credentials were rejected. Please review and re-submit your ID and face selfie."}
-                  </Text>
-                </View>
-              </View>
-            ) : isLevel2Incomplete && (kycStatus === "PENDING" || kycStatus === "pending" || hasIdUpload || hasFaceUpload) ? (
-              <View className="mb-4 bg-blue-50 border border-blue-200 rounded-2xl p-4 flex-row items-center">
-                <Ionicons name="information-circle" size={24} color="#2563EB" />
-                <View className="flex-1 ml-3">
-                  <Text className="text-blue-900 font-bold text-[14px]">
-                    Incomplete Verification
-                  </Text>
-                  <Text className="text-blue-800 text-[12px] mt-0.5 leading-[17px]">
-                    {!hasIdUpload && !hasFaceUpload
-                      ? "Government ID and live face scan are required to verify your identity. Tap below to upload both."
-                      : !hasIdUpload
-                      ? "Government ID photo is missing. Tap below to capture and submit your ID."
-                      : "Live face scan is missing. Tap below to complete your face scan."}
+                    {rejectionReason
+                      ? `Reason: "${rejectionReason}". Please update and re-submit your details.`
+                      : "Your Level 2 details could not be verified. Please review and re-submit."}
                   </Text>
                 </View>
               </View>
@@ -235,14 +177,12 @@ export default function KYCLevel2Intro() {
             <ThemedButton
               title={
                 isLevel2Complete
-                  ? "Proceed to Level 3 Address"
+                  ? "Proceed to Level 3 (WealthVest)"
                   : isLevel2Rejected
-                  ? "Re-submit Level 2 Verification"
-                  : isLevel2Pending
-                  ? "Re-take / Re-submit Verification"
-                  : isLevel2Incomplete && (kycStatus === "PENDING" || kycStatus === "pending")
-                  ? "Continue & Upload Required Documents"
-                  : "Start Verification"
+                    ? "Re-submit BVN & Next of Kin"
+                    : isLevel2Pending
+                      ? "Update BVN & Next of Kin"
+                      : "Enter BVN & Next of Kin"
               }
               onPress={() => {
                 if (isLevel2Complete) {
@@ -258,11 +198,7 @@ export default function KYCLevel2Intro() {
               }}
             />
             <Text className="text-[#64748B] text-[12px] text-center mt-5 font-medium">
-              {isLevel2Complete
-                ? "Identity verified. Upgrade to Level 3 for unlimited limits."
-                : isLevel2Pending
-                ? "Verification usually takes less than 24 hours."
-                : "Verification usually takes less than 24 hours."}
+              Required before withdrawing funds from your wallet.
             </Text>
           </Animated.View>
         </View>

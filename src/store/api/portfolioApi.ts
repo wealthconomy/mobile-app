@@ -11,6 +11,7 @@ import {
   TopUpRequest,
   TransferPortfolioFundsRequest,
   UpdateAutoSaveRequest,
+  UpdatePortfolioWealthPreferenceRequest,
   WithdrawToWalletRequest,
 } from "@/src/types/portfolio";
 import { KeysetPagination } from "@/src/types/wallet";
@@ -292,6 +293,26 @@ export const portfolioApi = baseApi.injectEndpoints({
         response.data || response,
     }),
 
+    // Switch wealth type (IMPACT_WEALTH <-> INTEREST_WEALTH)
+    updatePortfolioWealthPreference: builder.mutation<
+      Portfolio,
+      { id: string; type?: PortfolioType; body: UpdatePortfolioWealthPreferenceRequest }
+    >({
+      query: ({ id, body }) => ({
+        url: `/portfolios/${id}/wealth-preference`,
+        method: "PATCH",
+        body,
+      }),
+      invalidatesTags: (result, error, { id, type }) => [
+        { type: "Portfolio", id },
+        { type: "Portfolio", id: "SUMMARY" },
+        ...(type ? [{ type: "Portfolio" as const, id: type }] : []),
+        "Wallet",
+      ],
+      transformResponse: (response: { data: Portfolio }) =>
+        response.data || response,
+    }),
+
     // Get cross-category portfolio summary metrics
     getPortfolioSummary: builder.query<PortfolioSummaryItem[], void>({
       query: () => "/portfolios/summary",
@@ -328,6 +349,7 @@ export const {
   useGetPortfolioConfigQuery,
   useGetPortfolioByIdQuery,
   useUpdateAutoSaveMutation,
+  useUpdatePortfolioWealthPreferenceMutation,
   useGetPortfolioSummaryQuery,
   useCalculateInterestQuery,
 } = portfolioApi;

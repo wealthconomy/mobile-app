@@ -1,6 +1,7 @@
 import { BalanceText } from "@/src/components/common/BalanceText";
 import Header from "@/src/components/common/Header";
 import { PortfolioPreferenceMenu } from "@/src/components/common/PortfolioPreferenceMenu";
+import { isImpactPortfolio, shouldShowCategoryInterest } from "@/src/utils/wealthPreference";
 import { AppRefreshIndicator } from "@/src/components/common/AppRefreshIndicator";
 import { PortfolioDetailSkeleton } from "@/src/features/home/components/DashboardSkeletons";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
@@ -39,10 +40,7 @@ export default function WealthGoalScreen() {
   const [activeTab, setActiveTab] = useState("tracking"); // 'tracking' or 'completed'
   const [refreshing, setRefreshing] = useState(false);
 
-  const portfolioPreference = useSelector(
-    (state: RootState) => state.portfolioPreference.goal
-  );
-  const showInterest = portfolioPreference !== "Impact Wealth";
+  const user = useSelector((state: RootState) => state.auth.user);
 
   const dispatch = useDispatch();
   const completedMap = useSelector(
@@ -147,12 +145,14 @@ export default function WealthGoalScreen() {
     return amountNum.toFixed(2).replace(/\d(?=(\d{3})+\.)/g, "$&,");
   };
 
+  const activeInterestGoals = activeGoals.filter((g) => !isImpactPortfolio(g, user?.wealthPreference));
+  const showInterest = shouldShowCategoryInterest(activeGoals, user?.wealthPreference);
   const totalBalance = allGoals.reduce((sum, g) => sum + parseFloat(g.balance || "0"), 0);
   const tiers = (configData?.tiers || (configData as any)?.data?.tiers) as any;
-  const activeGoalRate = getGroupedSubscribedRate(activeGoals, tiers);
-  const goalRateLabel = activeGoalRate != null ? `${activeGoalRate}% P.A.` : undefined;
+  const activeGoalRate = getGroupedSubscribedRate(activeInterestGoals, tiers);
+  const goalRateLabel = showInterest && activeGoalRate != null ? `${activeGoalRate}% P.A.` : undefined;
   const dailyGrowthFormatted = (
-    allGoals.reduce((sum, g) => sum + (parseFloat(g.dailyGrowth?.toString() || "0") || 0), 0) / 100
+    activeInterestGoals.reduce((sum, g) => sum + (parseFloat(g.dailyGrowth?.toString() || "0") || 0), 0) / 100
   ).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   if (loading) {
@@ -171,7 +171,15 @@ export default function WealthGoalScreen() {
       <Header
         title="WealthGoal"
         onBack={handleBack}
-        rightElement={<PortfolioPreferenceMenu portfolioType="goal" />}
+        rightElement={
+          <PortfolioPreferenceMenu
+            portfolioType="goal"
+            portfolio={{
+              id: "goal-overview",
+              wealthPreference: showInterest ? "INTEREST_WEALTH" : "IMPACT_WEALTH",
+            }}
+          />
+        }
       />
 
       <AppRefreshIndicator refreshing={refreshing} topOffset={65} />
@@ -338,30 +346,35 @@ export default function WealthGoalScreen() {
                 className="font-extrabold text-[13px] mb-4"
                 style={{ color: "#A20050" }}
               >
-                What’s Wealth Goal? 🎯✨
+                What's on WealthGoal? 🎯✨
               </Text>
               <View>
-                {[
-                  {
-                    title: "Targeted Discipline:",
-                    text: "Your interest rate depends on how much you save and for how long.",
-                  },
-                  {
-                    title: "Goal Limits & Rules:",
-                    text: `Minimum target goal is ₦${minGoalNairaFormatted}. Lock duration ranges from ${minGoalDuration} to ${maxGoalDuration} days.`,
-                  },
-                  {
-                    title: "Blocked Temptation:",
-                    text: `Funds are locked until your target date. Early liquidation incurs an early exit penalty of ${goalPenaltyRate}%.`,
-                  },
-                ].map((tip, i) => (
-                  <View key={i} className="flex-row mb-3 items-start">
+                {(showInterest
+                  ? [
+                      "Stay committed through WealthGoal and block off temptation",
+                      "Grow wealth with attractive returns up to 13% per annum.",
+                      "Minimum WealthGoal duration of 90 days.",
+                      "You can start a WealthGoal with as low as ₦1,000",
+                      "Early liquidation attracts a penalty.",
+                    ]
+                  : [
+                      "Stay committed through WealthGoal and block off temptation",
+                      "Build wealth towards different goals and objectives",
+                      "Minimum WealthGoal duration of 90 days.",
+                      "You can start a WealthGoal with as low as ₦1,000",
+                      "Early liquidation attracts a penalty.",
+                    ]
+                ).map((tip, i, arr) => (
+                  <View
+                    key={i}
+                    className={`flex-row items-start ${i < arr.length - 1 ? "mb-3" : ""}`}
+                  >
                     <Text className="mr-2 text-[12px]">✅</Text>
                     <Text
                       className="text-[12px] flex-1 leading-[17px] font-kumbh-semibold"
                       style={{ color: "#A20050" }}
                     >
-                      <Text className="font-bold">{tip.title}</Text> {tip.text}
+                      {tip}
                     </Text>
                   </View>
                 ))}
@@ -629,10 +642,16 @@ function GoalListItem({ goal, tiers }: { goal: Portfolio, tiers?: any[] }) {
             >
               {goal.name}
             </Text>
-            {itemRate != null ? (
+            {!isImpactPortfolio(goal) && itemRate != null ? (
               <View className="bg-[#FCE4EC] px-1.5 py-0.5 rounded-full ml-2">
                 <Text style={{ color: "#F3007A", fontSize: 9, fontWeight: "700" }}>
                   {itemRate}% P.A.
+                </Text>
+              </View>
+            ) : isImpactPortfolio(goal) ? (
+              <View className="bg-[#E6F4F4] px-1.5 py-0.5 rounded-full ml-2">
+                <Text style={{ color: "#155D5F", fontSize: 9, fontWeight: "700" }}>
+                  Impact
                 </Text>
               </View>
             ) : null}
@@ -665,15 +684,17 @@ function GoalListItem({ goal, tiers }: { goal: Portfolio, tiers?: any[] }) {
             >
               {goal.metadata?.category || "Goal"}
             </Text>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Text
-                maxFontSizeMultiplier={1.35}
-                style={{ fontSize: 12, color: "#166534", fontWeight: "700" }}
-              >
-                Wealth growth ₦{formatAmount(growthVal.toString())}{" "}
-              </Text>
-              <ArrowUp size={12} color="#4CAF50" />
-            </View>
+            {!isImpactPortfolio(goal) && (
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Text
+                  maxFontSizeMultiplier={1.35}
+                  style={{ fontSize: 12, color: "#166534", fontWeight: "700" }}
+                >
+                  Wealth growth ₦{formatAmount(growthVal.toString())}{" "}
+                </Text>
+                <ArrowUp size={12} color="#4CAF50" />
+              </View>
+            )}
           </View>
 
           {/* Progress Bar */}

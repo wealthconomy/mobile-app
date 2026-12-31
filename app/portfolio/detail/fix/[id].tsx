@@ -1,4 +1,5 @@
 import Header from "@/src/components/common/Header";
+import { isImpactPortfolio, formatWealthPreferenceLabel } from "@/src/utils/wealthPreference";
 import { ThemedButton } from "@/src/components/ThemedButton";
 import {
   KeyboardDoneAccessory,
@@ -559,10 +560,19 @@ export default function FixDetailScreen() {
                 marginBottom: 28,
               }}
             >
-              <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Wealth Growth</Text>
-                <Text style={styles.value}>₦{formatAmount(growthVal.toString())}</Text>
-              </View>
+              {!isImpactPortfolio(fix) ? (
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Wealth Growth</Text>
+                  <Text style={styles.value}>₦{formatAmount(growthVal.toString())}</Text>
+                </View>
+              ) : (
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Preference</Text>
+                  <Text style={styles.value}>
+                    {formatWealthPreferenceLabel(fix.wealthPreference || fix.metadata?.wealthPreference)}
+                  </Text>
+                </View>
+              )}
               <View style={{ flex: 1, alignItems: "flex-end" }}>
                 <Text style={styles.label}>Progressive Amount</Text>
                 <Text style={styles.value}>₦{formatAmount(displayBalance)}</Text>
@@ -597,10 +607,17 @@ export default function FixDetailScreen() {
                 marginBottom: 8,
               }}
             >
-              <View style={{ flex: 1 }}>
-                <Text style={styles.label}>Interest Rate</Text>
-                <Text style={styles.value}>{fixInterestRateLabel}</Text>
-              </View>
+              {!isImpactPortfolio(fix) ? (
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Interest Rate</Text>
+                  <Text style={styles.value}>{fixInterestRateLabel}</Text>
+                </View>
+              ) : (
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.label}>Mode</Text>
+                  <Text style={styles.value}>Interest-Free</Text>
+                </View>
+              )}
               <View style={{ flex: 1, alignItems: "flex-end" }}>
                 <Text style={styles.label}>Funding Source:</Text>
                 <Text style={styles.value}>Main Wallet</Text>

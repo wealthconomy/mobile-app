@@ -17,7 +17,7 @@ const getSocketUrl = (): string => {
     return apiUrl.replace(/\/api\/v1\/?$/, "");
   }
 
-  return "https://backend-5kr0.onrender.com";
+  return "https://api.wealthconomy.org";
 };
 
 class SocketService {

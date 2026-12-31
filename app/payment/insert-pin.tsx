@@ -274,6 +274,24 @@ export default function InsertPinScreen() {
 
     // Wait for native modal to dismiss on iOS before triggering the navigation transition
     setTimeout(() => {
+      const isTerminated = Boolean(action?.includes("TERMINATE"));
+
+      // After termination, never return to the deleted/terminated plan detail page
+      if (isTerminated) {
+        if (action?.includes("FLOW")) {
+          router.replace("/(tabs)/portfolios/wealth-flow" as any);
+        } else if (action?.includes("FIX")) {
+          router.replace("/(tabs)/portfolios/wealth-fix" as any);
+        } else if (action?.includes("GOAL")) {
+          router.replace("/(tabs)/portfolios/wealth-goal" as any);
+        } else if (action?.includes("GROUP")) {
+          router.replace("/(tabs)/portfolios/wealth-group" as any);
+        } else {
+          router.replace("/(tabs)/portfolios/wealth-fam" as any);
+        }
+        return;
+      }
+
       // 1. If returnUrl is provided, return directly to the originating plan page
       if (returnUrl) {
         router.replace(returnUrl as any);

@@ -1,4 +1,4 @@
-﻿import Header from "@/src/components/common/Header";
+import Header from "@/src/components/common/Header";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
@@ -23,7 +23,7 @@ export default function AddNINScreen() {
   const [showSuccess, setShowSuccess] = useState(false);
 
   const handleConfirm = () => {
-    router.replace("/kyc/level2-intro");
+    router.replace("/kyc/level1-intro");
   };
 
   return (

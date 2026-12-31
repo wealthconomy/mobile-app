@@ -205,6 +205,10 @@ export default function CreateFamScreen() {
         amount: Math.max(initialDepositKobo, 10000), // Min ₦100 upfront initial contribution
         targetAmount: targetAmountKobo, // Total target goal amount (e.g. ₦1,000,000)
         maturityDate: maturityIso,
+        wealthPreference:
+          wealthPreference === "Impact Wealth"
+            ? "IMPACT_WEALTH"
+            : "INTEREST_WEALTH",
         autoSaveEnabled: !isManual,
         autoSaveFrequency: (frequency ? frequency.toUpperCase() : "MONTHLY") as "DAILY" | "WEEKLY" | "MONTHLY",
         autoSaveAmount: initialDepositKobo,

@@ -120,20 +120,27 @@ export default function MyAccountScreen() {
     [router]
   );
 
-  const effectiveKycLevel = kycData?.data?.currentLevel ?? activeUser?.kycLevel ?? 1;
+  const kycStatusData = kycData?.data;
+  const effectiveKycLevel = kycStatusData?.currentLevel ?? activeUser?.kycLevel ?? 1;
 
   const handleKycPress = useCallback(() => {
-    if (effectiveKycLevel < 2) {
+    const t1 = String(kycStatusData?.tier1Status || "").toUpperCase();
+    const t2 = String(kycStatusData?.tier2Status || "").toUpperCase();
+    const t3 = String(kycStatusData?.tier3Status || "").toUpperCase();
+
+    if (t1 === "NOT_STARTED" || t1 === "REJECTED" || (!kycStatusData?.tier1Status && effectiveKycLevel < 1)) {
+      router.push("/kyc/level1-intro");
+    } else if (t2 !== "VERIFIED" && t2 !== "APPROVED" && !kycStatusData?.canWithdraw) {
       router.push("/kyc/level2-intro");
-    } else if (effectiveKycLevel === 2) {
+    } else if (t3 !== "VERIFIED" && t3 !== "APPROVED" && !kycStatusData?.canInvest) {
       router.push("/kyc/level3-intro");
     } else {
       Alert.alert(
         "KYC Fully Verified ✅",
-        "Your account is verified at Level 3. You have full access to unlimited deposits, withdrawals, and wealth advisory."
+        "Your account is verified across all 3 KYC levels. You have full access to deposits, withdrawals, and WealthVest investments."
       );
     }
-  }, [router, effectiveKycLevel]);
+  }, [router, effectiveKycLevel, kycStatusData]);
 
   const handleOpenLogoutModal = useCallback(() => {
     setShowLogoutModal(true);

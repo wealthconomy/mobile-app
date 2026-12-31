@@ -22,37 +22,37 @@ const PORTFOLIOS = [
     id: "1",
     type: "flex" as const,
     title: "WealthFlex",
-    description: "Smart flexible savings; earn interest, access anytime.",
+    description: "Build Wealth, Stay Smart and Flexible for Emergencies.",
   },
   {
     id: "2",
     type: "goal" as const,
     title: "WealthGoal",
-    description: "Save with discipline and smash every goals.",
+    description: "Stop Spending your Future, Start Building it and Block Temptation",
   },
   {
     id: "3",
     type: "fam" as const,
     title: "WealthFam",
-    description: "Build a wealthy family; save for kids, spouse, and loved ones.",
+    description: "Build Wealth Intentionally for the People you Love.",
   },
   {
     id: "4",
     type: "fix" as const,
     title: "WealthFix",
-    description: "Lock it in, block temptation, and watch your money grow.",
+    description: "Don't Let Your Money Sleep. Put it to Work and Build Wealth",
   },
   {
     id: "5",
     type: "flow" as const,
     title: "WealthFlow",
-    description: "Automated savings for a continuous wealth flow.",
+    description: "Automate Your Savings, Accelerate Your Wealth",
   },
   {
     id: "6",
     type: "group" as const,
     title: "WealthGroup",
-    description: "Save together, grow together and win together.",
+    description: "Save Together, Build Together, Achieve More",
   },
 ];
 

@@ -1,11 +1,14 @@
 import { AppRefreshIndicator } from "@/src/components/common";
+import { useInterestQuote } from "@/src/hooks/useInterestQuote";
 import { RootState } from "@/src/store";
 import { useGetMyActivitiesQuery } from "@/src/store/api/activityApi";
-import { useGetPortfolioConfigQuery, useGetPortfoliosQuery } from "@/src/store/api/portfolioApi";
+import {
+  useGetPortfolioConfigQuery,
+  useGetPortfoliosQuery,
+} from "@/src/store/api/portfolioApi";
 import { useGetWalletSummaryQuery } from "@/src/store/api/walletApi";
-import { useInterestQuote } from "@/src/hooks/useInterestQuote";
-import { getGroupedSubscribedRate } from "@/src/utils/interestTiers";
 import { InterestTier } from "@/src/types/portfolio";
+import { getGroupedSubscribedRate } from "@/src/utils/interestTiers";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
@@ -35,7 +38,11 @@ export default function HomeScreen() {
     (state: RootState) => state.portfolioPreference,
   );
 
-  const { data: walletData, isLoading: isWalletLoading, refetch: refetchWallet } = useGetWalletSummaryQuery(undefined, {
+  const {
+    data: walletData,
+    isLoading: isWalletLoading,
+    refetch: refetchWallet,
+  } = useGetWalletSummaryQuery(undefined, {
     refetchOnMountOrArgChange: true,
   });
   const { refetch: refetchActivities } = useGetMyActivitiesQuery({ limit: 5 });
@@ -48,17 +55,26 @@ export default function HomeScreen() {
   } = useGetPortfolioConfigQuery();
   const rates = configData?.rates || (configData as any)?.data?.rates;
 
-  const { data: fixData, refetch: refetchFix } = useGetPortfoliosQuery({ type: "wealthfix" });
-  const { data: famData, refetch: refetchFam } = useGetPortfoliosQuery({ type: "wealthfam" });
-  const { data: goalData, refetch: refetchGoal } = useGetPortfoliosQuery({ type: "wealthgoal" });
-  const { data: flowData, refetch: refetchFlow } = useGetPortfoliosQuery({ type: "wealthflow" });
+  const { data: fixData, refetch: refetchFix } = useGetPortfoliosQuery({
+    type: "wealthfix",
+  });
+  const { data: famData, refetch: refetchFam } = useGetPortfoliosQuery({
+    type: "wealthfam",
+  });
+  const { data: goalData, refetch: refetchGoal } = useGetPortfoliosQuery({
+    type: "wealthgoal",
+  });
+  const { data: flowData, refetch: refetchFlow } = useGetPortfoliosQuery({
+    type: "wealthflow",
+  });
 
   const fixPortfolios = fixData?.items || [];
   const famPortfolios = famData?.items || [];
   const goalPortfolios = goalData?.items || [];
   const flowPortfolios = flowData?.items || [];
 
-  const tiers = (configData?.tiers || (configData as any)?.data?.tiers) as InterestTier[];
+  const tiers = (configData?.tiers ||
+    (configData as any)?.data?.tiers) as InterestTier[];
 
   const fixRate = getGroupedSubscribedRate(fixPortfolios, tiers);
   const famRate = getGroupedSubscribedRate(famPortfolios, tiers);
@@ -143,11 +159,17 @@ export default function HomeScreen() {
 
             <View className="mb-10">
               <View className="flex-row justify-between items-center mb-4">
-                <Text className="text-[#1A1A1A] font-bold text-lg" maxFontSizeMultiplier={1.35}>
+                <Text
+                  className="text-[#1A1A1A] font-bold text-lg"
+                  maxFontSizeMultiplier={1.35}
+                >
                   Wealth Portfolios
                 </Text>
                 <TouchableOpacity onPress={() => router.push("/portfolios")}>
-                  <Text className="text-[#155D5F] text-[14px] font-kumbh-bold" maxFontSizeMultiplier={1.35}>
+                  <Text
+                    className="text-[#155D5F] text-[14px] font-kumbh-bold"
+                    maxFontSizeMultiplier={1.35}
+                  >
                     View all
                   </Text>
                 </TouchableOpacity>
@@ -163,8 +185,10 @@ export default function HomeScreen() {
                     width={179}
                     type="flex"
                     title="WealthFlex"
-                    description="Smart flexible savings; earn interest, access anytime."
-                    interestRate={flexRate != null ? `${flexRate}% P.A.` : undefined}
+                    description="Build Wealth, Stay Smart and Flexible for Emergencies."
+                    interestRate={
+                      flexRate != null ? `${flexRate}% P.A.` : undefined
+                    }
                     hideInterest={preferences["flex"] === "Impact Wealth"}
                   />
                 </View>
@@ -173,7 +197,7 @@ export default function HomeScreen() {
                     width={179}
                     type="fam"
                     title="WealthFam"
-                    description="Build a wealthy family; save for kids, spouse, and loved ones."
+                    description="Build Wealth Intentionally for the People you Love."
                     interestRate={famRateLabel}
                     hideInterest={preferences["fam"] === "Impact Wealth"}
                   />
@@ -183,7 +207,7 @@ export default function HomeScreen() {
                     width={179}
                     type="goal"
                     title="WealthGoal"
-                    description="Save with focus and smash every target."
+                    description="Stop Spending your Future, Start Building it and Block Temptation"
                     interestRate={goalRateLabel}
                     hideInterest={preferences["goal"] === "Impact Wealth"}
                   />
@@ -194,7 +218,7 @@ export default function HomeScreen() {
                     width={179}
                     type="fix"
                     title="WealthFix"
-                    description="Lock it in, block temptation, and watch your money grow."
+                    description="Don't Let Your Money Sleep. Put it to Work and Build Wealth"
                     interestRate={fixRateLabel}
                     hideInterest={preferences["fix"] === "Impact Wealth"}
                   />
@@ -204,7 +228,7 @@ export default function HomeScreen() {
                     width={179}
                     type="flow"
                     title="WealthFlow"
-                    description="Automated savings for a continuous wealth flow."
+                    description="Automate Your Savings, Accelerate Your Wealth"
                     interestRate={flowRateLabel}
                     hideInterest={preferences["flow"] === "Impact Wealth"}
                   />
@@ -214,7 +238,7 @@ export default function HomeScreen() {
                     width={179}
                     type="group"
                     title="WealthGroup"
-                    description="Save together, grow together and win together."
+                    description="Save Together, Build Together, Achieve More"
                     interestRate={groupRateLabel}
                     hideInterest={preferences["group"] === "Impact Wealth"}
                   />
@@ -235,13 +259,19 @@ export default function HomeScreen() {
             {/* Recent Activities Section */}
             <View className="mb-6">
               <View className="flex-row justify-between items-center mb-5">
-                <Text className="text-[#1A1A1A] font-bold text-lg tracking-tight" maxFontSizeMultiplier={1.35}>
+                <Text
+                  className="text-[#1A1A1A] font-bold text-lg tracking-tight"
+                  maxFontSizeMultiplier={1.35}
+                >
                   Recent Activities
                 </Text>
                 <TouchableOpacity
                   onPress={() => router.push("/transactions/activities")}
                 >
-                  <Text className="text-[#155D5F] text-[14px] font-kumbh-bold" maxFontSizeMultiplier={1.35}>
+                  <Text
+                    className="text-[#155D5F] text-[14px] font-kumbh-bold"
+                    maxFontSizeMultiplier={1.35}
+                  >
                     View all
                   </Text>
                 </TouchableOpacity>

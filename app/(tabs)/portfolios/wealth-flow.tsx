@@ -1,6 +1,7 @@
 import { BalanceText } from "@/src/components/common/BalanceText";
 import Header from "@/src/components/common/Header";
 import { PortfolioPreferenceMenu } from "@/src/components/common/PortfolioPreferenceMenu";
+import { isImpactPortfolio, shouldShowCategoryInterest } from "@/src/utils/wealthPreference";
 import { AppRefreshIndicator } from "@/src/components/common/AppRefreshIndicator";
 import { PortfolioDetailSkeleton } from "@/src/features/home/components/DashboardSkeletons";
 import { Ionicons } from "@expo/vector-icons";
@@ -94,10 +95,7 @@ export default function WealthFlowScreen() {
   );
   const [refreshing, setRefreshing] = useState(false);
 
-  const portfolioPreference = useSelector(
-    (state: RootState) => state.portfolioPreference.flow
-  );
-  const showInterest = portfolioPreference !== "Impact Wealth";
+  const user = useSelector((state: RootState) => state.auth.user);
 
   const dispatch = useDispatch();
   const completedMap = useSelector(
@@ -189,10 +187,12 @@ export default function WealthFlowScreen() {
     return amountNum.toFixed(2).replace(/\d(?=(\d{3})+\.)/g, "$&,");
   };
 
+  const ongoingInterestPlans = ongoingPlans.filter((p) => !isImpactPortfolio(p, user?.wealthPreference));
+  const showInterest = shouldShowCategoryInterest(ongoingPlans, user?.wealthPreference);
   const totalBalance = allGoals.reduce((sum, g) => sum + parseFloat(g.balance || "0"), 0);
   const tiers = (configData?.tiers || (configData as any)?.data?.tiers) as any;
-  const activeFlowRate = getGroupedSubscribedRate(ongoingPlans, tiers);
-  const flowRateLabel = activeFlowRate != null ? `${activeFlowRate}% P.A.` : undefined;
+  const activeFlowRate = getGroupedSubscribedRate(ongoingInterestPlans, tiers);
+  const flowRateLabel = showInterest && activeFlowRate != null ? `${activeFlowRate}% P.A.` : undefined;
 
   if (loading) {
     return (
@@ -201,7 +201,15 @@ export default function WealthFlowScreen() {
         <Header
           title="WealthFlow"
           onBack={handleBack}
-          rightElement={<PortfolioPreferenceMenu portfolioType="flow" />}
+          rightElement={
+          <PortfolioPreferenceMenu
+            portfolioType="flow"
+            portfolio={{
+              id: "flow-overview",
+              wealthPreference: showInterest ? "INTEREST_WEALTH" : "IMPACT_WEALTH",
+            }}
+          />
+        }
         />
         <PortfolioDetailSkeleton />
       </SafeAreaView>
@@ -214,7 +222,15 @@ export default function WealthFlowScreen() {
       <Header
         title="WealthFlow"
         onBack={handleBack}
-        rightElement={<PortfolioPreferenceMenu portfolioType="flow" />}
+        rightElement={
+          <PortfolioPreferenceMenu
+            portfolioType="flow"
+            portfolio={{
+              id: "flow-overview",
+              wealthPreference: showInterest ? "INTEREST_WEALTH" : "IMPACT_WEALTH",
+            }}
+          />
+        }
       />
 
       <AppRefreshIndicator refreshing={refreshing} topOffset={65} />
@@ -379,27 +395,31 @@ export default function WealthFlowScreen() {
                 What's on WealthFlow? 🚀
               </Text>
               <View>
-                {[
-                  {
-                    title: "Autopilot Wealth:",
-                    text: "Your interest rate depends on how much you save and for how long.",
-                  },
-                  {
-                    title: "Flow Limits & Rules:",
-                    text: `Minimum target amount is ₦${minFlowNairaFormatted}. Lock duration ranges from ${minFlowDuration} to ${maxFlowDuration} days.`,
-                  },
-                  {
-                    title: "Early Liquidation Rule:",
-                    text: `Breaking a WealthFlow plan early attracts an early withdrawal penalty of ${flowPenaltyRate}%.`,
-                  },
-                ].map((tip, i) => (
-                  <View key={i} className="flex-row mb-3 items-start">
+                {(showInterest
+                  ? [
+                      "Savings should not be a struggle; set it and watch it grow",
+                      "Grow wealth with attractive returns up to 13% per annum.",
+                      "Minimum WealthFlow duration of 90 days.",
+                      "You can start a WealthFlow with as low as ₦1,000",
+                      "Early liquidation attracts a penalty.",
+                    ]
+                  : [
+                      "Savings should not be a struggle; set it and watch it grow",
+                      "Minimum WealthFlow duration of 90 days.",
+                      "You can start a WealthFlow with as low as ₦1,000",
+                      "Early liquidation attracts a penalty.",
+                    ]
+                ).map((tip, i, arr) => (
+                  <View
+                    key={i}
+                    className={`flex-row items-start ${i < arr.length - 1 ? "mb-3" : ""}`}
+                  >
                     <Text className="mr-2 text-[12px]">🚀</Text>
                     <Text
                       className="text-[12px] flex-1 leading-[17px] font-kumbh-semibold"
                       style={{ color: THEME }}
                     >
-                      <Text className="font-bold">{tip.title}</Text> {tip.text}
+                      {tip}
                     </Text>
                   </View>
                 ))}
@@ -690,10 +710,16 @@ function AutoListItem({
             <Text className="text-[14px] font-bold text-[#1A1A1A]" numberOfLines={1}>
               {plan.name}
             </Text>
-            {itemRate != null ? (
+            {!isImpactPortfolio(plan) && itemRate != null ? (
               <View className="bg-[#E0F2F1] px-1.5 py-0.5 rounded-full ml-2">
                 <Text style={{ color: "#005F61", fontSize: 9, fontWeight: "700" }}>
                   {itemRate}% P.A.
+                </Text>
+              </View>
+            ) : isImpactPortfolio(plan) ? (
+              <View className="bg-[#E6F4F4] px-1.5 py-0.5 rounded-full ml-2">
+                <Text style={{ color: "#155D5F", fontSize: 9, fontWeight: "700" }}>
+                  Impact
                 </Text>
               </View>
             ) : null}
@@ -711,15 +737,17 @@ function AutoListItem({
             >
               {plan.metadata?.category || "Flow"}
             </Text>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Text
-                maxFontSizeMultiplier={1.35}
-                style={{ fontSize: 12, color: "#166534", fontWeight: "700" }}
-              >
-                Wealth growth ₦{formatAmount(growthVal.toString())}{" "}
-              </Text>
-              <ArrowUp size={12} color="#4CAF50" />
-            </View>
+            {!isImpactPortfolio(plan) && (
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Text
+                  maxFontSizeMultiplier={1.35}
+                  style={{ fontSize: 12, color: "#166534", fontWeight: "700" }}
+                >
+                  Wealth growth ₦{formatAmount(growthVal.toString())}{" "}
+                </Text>
+                <ArrowUp size={12} color="#4CAF50" />
+              </View>
+            )}
           </View>
           <View className="flex-1 max-w-[120px] ml-4">
             <View

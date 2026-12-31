@@ -378,6 +378,10 @@ export default function CreateGoalScreen() {
         amount: initialAmountKobo,
         targetAmount: targetAmountKobo,
         maturityDate: endDate.toISOString(),
+        wealthPreference:
+          wealthPreference === "Impact Wealth"
+            ? "IMPACT_WEALTH"
+            : "INTEREST_WEALTH",
         autoSaveEnabled: !isManual,
         autoSaveFrequency: (frequency ? frequency.toUpperCase() : "MONTHLY") as "DAILY" | "WEEKLY" | "MONTHLY",
         autoSaveAmount: isManual ? initialAmountKobo : autoSaveAmountKobo,

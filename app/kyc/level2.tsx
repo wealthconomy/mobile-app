@@ -3,42 +3,25 @@ import { View, Text } from "react-native";
 import { useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import { Ionicons } from "@expo/vector-icons";
-import { updateKycLevel } from "@/src/store/slices/authSlice";
 import { RootState } from "@/src/store";
 import {
   useSubmitLevel2InfoMutation,
-  useScanIdMutation,
-  useFaceVerifyMutation,
   useGetKycDocumentsQuery,
   useGetKycStatusQuery,
 } from "@/src/store/api/kycApi";
-import { useUpdateMyProfileMutation, useGetMyProfileQuery } from "@/src/store/api/userApi";
-import { useImageUpload } from "@/src/hooks/useImageUpload";
-import { manipulateAsync, SaveFormat } from "expo-image-manipulator";
-import {
-  idDocStatus,
-  faceDocStatus,
-  idRejectionText,
-  faceRejectionText,
-} from "@/src/features/kyc/utils/kycState";
+import { useGetMyProfileQuery } from "@/src/store/api/userApi";
+import { getTier2Status, canUserWithdraw } from "@/src/features/kyc/utils/kycState";
 
 import {
   Step1PersonalData,
   FormData,
-  Step2ScanId,
-  Step3ScanSuccessful,
-  ScannedData,
-  Step4FaceIntro,
-  Step5FaceLive,
-  Step6FaceCompleted,
   Step7Congratulation,
 } from "@/src/features/kyc/components/level2";
 
 export default function KYCLevel2Screen() {
   const router = useRouter();
-  const dispatch = useDispatch();
   const user = useSelector((state: RootState) => state.auth.user);
 
   const { data: userProfileResponse } = useGetMyProfileQuery(undefined, { refetchOnMountOrArgChange: true });
@@ -46,45 +29,22 @@ export default function KYCLevel2Screen() {
   const { data: kycStatusResponse } = useGetKycStatusQuery(undefined, { refetchOnMountOrArgChange: true });
   const [submitLevel2Info, { isLoading: isSubmittingInfo, error: submitInfoError }] =
     useSubmitLevel2InfoMutation();
-  const [scanId, { isLoading: isScanningId, error: scanIdError }] =
-    useScanIdMutation();
-  const [faceVerify, { isLoading: isVerifyingFace, error: faceVerifyError }] =
-    useFaceVerifyMutation();
-  const { uploadImage, isLoading: isUploadingImage } = useImageUpload();
-  const [updateMyProfile] = useUpdateMyProfileMutation();
 
-  const [step, setStep] = useState<1 | 2 | 3 | 4 | 5 | 6 | 7>(1);
-  const [capturedSelfie, setCapturedSelfie] = useState<string | undefined>(undefined);
-  const [capturedSelfieBase64, setCapturedSelfieBase64] = useState<string | undefined>(undefined);
-  const [capturedIdPhoto, setCapturedIdPhoto] = useState<string | undefined>(undefined);
+  // Steps: 1 = BVN + DOB + Next of Kin form, 2 = Submitted Confirmation
+  const [step, setStep] = useState<1 | 2>(1);
   const [localError, setLocalError] = useState<string | null>(null);
 
   const kycPayload: any = kycDocsResponse?.data;
   const kycData = kycPayload?.data || kycPayload;
+  const kycStatusData = kycStatusResponse?.data;
 
-  const isIdRejected = idDocStatus(kycData) === "REJECTED";
-  const isNinRejected = isIdRejected;
-  const isFaceRejected = faceDocStatus(kycData) === "REJECTED";
-  const kycStatusUpper = (kycStatusResponse?.data?.status || user?.kycStatus || "").toUpperCase();
-  const isLevel2Rejected = isIdRejected || isFaceRejected || kycStatusUpper === "REJECTED";
-
-  const idReason = isIdRejected ? idRejectionText(kycData) : null;
-  const faceReason = isFaceRejected ? faceRejectionText(kycData) : null;
-  const generalReason =
-    idReason ||
-    faceReason ||
+  const isTier2Rejected = getTier2Status(kycStatusData, kycData, user) === "REJECTED";
+  const rejectionReason =
+    kycStatusData?.kycRejectionReason ||
     kycData?.kycRejectionReason ||
     kycData?.rejectionReason ||
-    kycStatusResponse?.data?.kycRejectionReason ||
-    (kycStatusResponse?.data as any)?.reason ||
     user?.kycRejectionReason;
 
-  const specificRejectionReason =
-    isNinRejected && isFaceRejected && idReason && faceReason && idReason !== faceReason
-      ? `ID: ${idReason} | Face: ${faceReason}`
-      : idReason || faceReason || generalReason;
-
-  // Form data for Step 1
   const [formData, setFormData] = useState<FormData>({
     firstName: user?.firstName || "",
     lastName: user?.lastName || "",
@@ -95,7 +55,6 @@ export default function KYCLevel2Screen() {
     nextOfKinPhone: user?.nextOfKinPhone || "",
   });
 
-  // Helper to format ISO date to DD / MM / YYYY for display
   const formatFromISO = (dateStr?: string): string => {
     if (!dateStr) return "";
     try {
@@ -110,105 +69,51 @@ export default function KYCLevel2Screen() {
     }
   };
 
-  // Pre-populate user profile data and existing KYC documents data if available
   useEffect(() => {
     const profilePayload: any = userProfileResponse?.data;
     const profileUser = profilePayload?.data || profilePayload || user;
 
     if (user || kycData || profileUser) {
-      setFormData((prev) => {
-        const newFirstName =
-          profileUser?.firstName || user?.firstName || prev.firstName;
-        const newLastName =
-          profileUser?.lastName || user?.lastName || prev.lastName;
-        const newBvn = kycData?.bvn ? String(kycData.bvn) : prev.bvn;
-        const newDob = kycData?.dateOfBirth
+      setFormData((prev) => ({
+        ...prev,
+        firstName: profileUser?.firstName || user?.firstName || prev.firstName || "",
+        lastName: profileUser?.lastName || user?.lastName || prev.lastName || "",
+        bvn: kycData?.bvn ? String(kycData.bvn) : prev.bvn || "",
+        dateOfBirth: kycData?.dateOfBirth
           ? formatFromISO(kycData.dateOfBirth)
           : profileUser?.dob
-          ? formatFromISO(profileUser.dob)
-          : prev.dateOfBirth;
-
-        const newNokName =
-          kycData?.nextOfKinName || profileUser?.nextOfKinName || user?.nextOfKinName || prev.nextOfKinName;
-        const newNokRel =
-          kycData?.nextOfKinRelationship || profileUser?.nextOfKinRelationship || user?.nextOfKinRelationship || prev.nextOfKinRelationship;
-        const newNokPhone =
-          kycData?.nextOfKinPhone || profileUser?.nextOfKinPhone || user?.nextOfKinPhone || prev.nextOfKinPhone;
-
-        return {
-          ...prev,
-          firstName: newFirstName || "",
-          lastName: newLastName || "",
-          bvn: newBvn || "",
-          dateOfBirth: newDob || "",
-          nextOfKinName: newNokName || "",
-          nextOfKinRelationship: newNokRel || "",
-          nextOfKinPhone: newNokPhone || "",
-        };
-      });
-
-      setScannedData((prev) => {
-        const newFirstName = `${profileUser?.firstName || user?.firstName || prev.firstName.split(" ")[0] || ""} ${
-          profileUser?.lastName || user?.lastName || prev.firstName.split(" ")[1] || ""
-        }`.trim();
-        const newDob = kycData?.dateOfBirth
-          ? formatFromISO(kycData.dateOfBirth)
-          : prev.dateOfBirth;
-
-        return {
-          ...prev,
-          firstName: newFirstName || "",
-          dateOfBirth: newDob || "",
-          idType: kycData?.idType || prev.idType || "",
-          idNumber: kycData?.idNumber || prev.idNumber || "",
-        };
-      });
-
-      if (kycData?.idImageUrl) {
-        setCapturedIdPhoto((prev) => prev || kycData.idImageUrl);
-      }
-      if (kycData?.faceImageUrl) {
-        setCapturedSelfie((prev) => prev || kycData.faceImageUrl);
-      }
+            ? formatFromISO(profileUser.dob)
+            : prev.dateOfBirth || "",
+        nextOfKinName:
+          kycData?.nextOfKinName || profileUser?.nextOfKinName || user?.nextOfKinName || prev.nextOfKinName || "",
+        nextOfKinRelationship:
+          kycData?.nextOfKinRelationship ||
+          profileUser?.nextOfKinRelationship ||
+          user?.nextOfKinRelationship ||
+          prev.nextOfKinRelationship ||
+          "",
+        nextOfKinPhone:
+          kycData?.nextOfKinPhone || profileUser?.nextOfKinPhone || user?.nextOfKinPhone || prev.nextOfKinPhone || "",
+      }));
     }
   }, [user, userProfileResponse, kycDocsResponse]);
-
-  // Scanned data for Step 3
-  const [scannedData, setScannedData] = useState<ScannedData>({
-    firstName: `${user?.firstName || ""} ${user?.lastName || ""}`.trim(),
-    dateOfBirth: "",
-    idType: "",
-    idNumber: "",
-    expires: "",
-  });
 
   const handleFormChange = (key: keyof FormData, value: string) => {
     setFormData((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleBack = () => {
-    if (step > 1) {
-      setStep((prev) => (prev - 1) as any);
-    } else {
-      router.back();
-    }
-  };
-
   const formatToYYYYMMDD = (dateStr: string): string => {
     if (!dateStr) return "";
-
     const parts = dateStr.split("/").map((part) => part.trim());
     if (parts.length === 3) {
       let day = parseInt(parts[0], 10);
       let month = parseInt(parts[1], 10);
       let year = parseInt(parts[2], 10);
-
       if (year < 100 && parts[0].length === 4) {
         year = parseInt(parts[0], 10);
         month = parseInt(parts[1], 10);
         day = parseInt(parts[2], 10);
       }
-
       if (
         !isNaN(day) &&
         !isNaN(month) &&
@@ -222,7 +127,6 @@ export default function KYCLevel2Screen() {
         return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
       }
     }
-
     const fallback = new Date(dateStr);
     if (!isNaN(fallback.getTime())) {
       const y = fallback.getFullYear();
@@ -230,14 +134,12 @@ export default function KYCLevel2Screen() {
       const d = String(fallback.getDate()).padStart(2, "0");
       return `${y}-${m}-${d}`;
     }
-
     return "";
   };
 
-  const formatPhoneToE164 = (phoneInput?: string): string | undefined => {
-    if (!phoneInput) return undefined;
-    const cleaned = phoneInput.trim().replace(/[^\d+]/g, "");
-    if (!cleaned) return undefined;
+  const formatPhoneToE164 = (phoneInput?: string): string => {
+    const cleaned = (phoneInput || "").trim().replace(/[^\d+]/g, "");
+    if (!cleaned) return "";
     if (cleaned.startsWith("+")) return cleaned;
     if (cleaned.startsWith("234")) return `+${cleaned}`;
     if (cleaned.startsWith("0")) return `+234${cleaned.slice(1)}`;
@@ -245,182 +147,32 @@ export default function KYCLevel2Screen() {
     return `+${cleaned}`;
   };
 
-  // Step 1 Submission
+  // Submit BVN + DOB + Next of Kin directly to POST /v1/kyc/level-2/submit-info
   const handleStep1Continue = async () => {
+    setLocalError(null);
+    const formattedDob = formatToYYYYMMDD(formData.dateOfBirth);
+    if (!formattedDob) {
+      setLocalError("Please select a valid date of birth.");
+      return;
+    }
+
     try {
-      const formattedDateOfBirth = formatToYYYYMMDD(formData.dateOfBirth);
-
-      // 1. Permanently persist Next of Kin details to user profile via PUT /user/me
-      if (formData.nextOfKinName || formData.nextOfKinPhone) {
-        const profilePayload = {
-          nextOfKinName: formData.nextOfKinName?.trim(),
-          nextOfKinRelationship: formData.nextOfKinRelationship?.trim(),
-          nextOfKinPhone: formatPhoneToE164(formData.nextOfKinPhone),
-        };
-
-        try {
-          await updateMyProfile(profilePayload).unwrap();
-        } catch {
-          // Profile sync failure is non-blocking for BVN submission
-        }
-      }
-
-      // 2. Submit strict BVN and Date of Birth payload to POST /kyc/level-2/submit-info
-      const kycPayload = {
+      await submitLevel2Info({
         bvn: formData.bvn.trim(),
-        dateOfBirth: formattedDateOfBirth,
-      };
+        dateOfBirth: formattedDob,
+        nextOfKinName: (formData.nextOfKinName || "").trim(),
+        nextOfKinRelationship: (formData.nextOfKinRelationship || "").trim(),
+        nextOfKinPhone: formatPhoneToE164(formData.nextOfKinPhone),
+      }).unwrap();
 
-      await submitLevel2Info(kycPayload).unwrap();
-
-      setScannedData((prev) => ({
-        ...prev,
-        firstName: `${formData.firstName} ${formData.lastName}`.trim(),
-        dateOfBirth: formData.dateOfBirth,
-      }));
       setStep(2);
     } catch (err: any) {
-      const errMsg = (err?.data?.message || err?.message || "").toLowerCase();
-      // If BVN was already submitted or info exists from a prior attempt, advance to Step 2 so user can upload ID and Face
-      if (
-        errMsg.includes("already") ||
-        errMsg.includes("exist") ||
-        errMsg.includes("bvn") ||
-        Boolean(user?.bvn)
-      ) {
-        setScannedData((prev) => ({
-          ...prev,
-          firstName: `${formData.firstName} ${formData.lastName}`.trim(),
-          dateOfBirth: formData.dateOfBirth,
-        }));
-        setStep(2);
-      }
-    }
-  };
-
-  // Step 3 Submission
-  const handleStep3Confirm = async (data: ScannedData) => {
-    setLocalError(null);
-    try {
-      if (!capturedIdPhoto) {
-        throw new Error("Please scan or take a photo of your ID before confirming.");
-      }
-
-      const imageUrl = await uploadImage(capturedIdPhoto, {
-        name: "id_card.jpg",
-        allowFallback: false,
-      });
-
-      // Strict validation: Must be a non-empty remote https URL
-      if (!imageUrl || typeof imageUrl !== "string" || !imageUrl.startsWith("https://")) {
-        throw new Error("Could not obtain a secure uploaded URL for your ID image. Please try again.");
-      }
-
-      const payload = {
-        idType: data.idType,
-        idNumber: data.idNumber,
-        idImageUrl: imageUrl,
-      };
-
-      await scanId(payload).unwrap();
-
-      setScannedData(data);
-      setStep(4);
-    } catch (err: any) {
-      setLocalError(err?.data?.message || err?.message || "Failed to upload ID image. Please try again.");
-    }
-  };
-
-  // Step 5 Capture
-  const handleFaceScanComplete = (photoUri: string, base64: string) => {
-    setCapturedSelfie(photoUri);
-    setCapturedSelfieBase64(base64);
-    setStep(6);
-  };
-
-  // Step 6 Submission
-  const handleStep6Continue = async () => {
-    setLocalError(null);
-    try {
-      let uploadedSelfieUrl: string | undefined;
-      if (capturedSelfie) {
-        try {
-          let selfieUriToUpload = capturedSelfie;
-          try {
-            const optimizedSelfie = await manipulateAsync(
-              capturedSelfie,
-              [{ resize: { width: 480 } }],
-              { compress: 0.4, format: SaveFormat.JPEG }
-            );
-            if (optimizedSelfie?.uri) {
-              selfieUriToUpload = optimizedSelfie.uri;
-            }
-          } catch {
-            // optimization fallback
-          }
-
-          uploadedSelfieUrl = await uploadImage(selfieUriToUpload, {
-            name: "face_selfie.jpg",
-            allowFallback: false,
-          });
-        } catch {
-          console.warn("[KYC 2 - STEP 6]: Cloud selfie upload warning (continuing with biometric verify)");
-        }
-      }
-
-      // Ensure base64 string is cleaned and ultra-lightweight (< 30KB) to prevent HTTP 413 Payload Too Large
-      let safeBase64 = capturedSelfieBase64 || "";
-      if (safeBase64.includes(",")) {
-        safeBase64 = safeBase64.split(",")[1];
-      }
-
-      // If safeBase64 is missing or oversized (> 60,000 chars ~ 45KB), re-compress to 280px / 0.2 quality
-      if (capturedSelfie && (!safeBase64 || safeBase64.length > 60000)) {
-        try {
-          const recompressed = await manipulateAsync(
-            capturedSelfie,
-            [{ resize: { width: 280 } }],
-            { compress: 0.2, format: SaveFormat.JPEG, base64: true }
-          );
-          if (recompressed?.base64) {
-            safeBase64 = recompressed.base64;
-          }
-        } catch {
-          // Safe base64 recompression fallback
-        }
-      }
-
-      // If no selfie base64, do NOT call face-verify: show error and send user back to face step
-      if (!capturedSelfie || !safeBase64 || safeBase64.trim().length === 0) {
-        setLocalError("We couldn't capture your face. Please try again.");
-        setStep(5);
-        return;
-      }
-
-      const sessionId = `session_${Date.now()}`;
-      const payload: any = {
-        biometricSessionId: sessionId,
-        imageBase64: safeBase64,
-        ...(uploadedSelfieUrl ? { faceImageUrl: uploadedSelfieUrl, imageUrl: uploadedSelfieUrl } : {}),
-      };
-
-      await faceVerify(payload).unwrap();
-
-      setStep(7);
-    } catch (err: any) {
-      const errMessage =
+      setLocalError(
         err?.data?.message ||
-        err?.message ||
-        (err?.status === 413 ? "Photo file was too large. Please retake photo." : "Face verification failed. Please try again.");
-      setLocalError(errMessage);
+          err?.message ||
+          "Failed to submit Level 2 details. Please check your information and try again."
+      );
     }
-  };
-
-  const handleFinishAll = () => {
-    if (user?.kycStatus === "VERIFIED" || (user?.kycLevel && user.kycLevel >= 2)) {
-      dispatch(updateKycLevel(2));
-    }
-    router.replace("/(tabs)");
   };
 
   const formatErrorMessage = (errorObj: any): string | undefined => {
@@ -428,23 +180,16 @@ export default function KYCLevel2Screen() {
     if (typeof errorObj.data?.message === "string") return errorObj.data.message;
     if (typeof errorObj.message === "string") return errorObj.message;
     if (typeof errorObj.error === "string") return errorObj.error;
-    return "An error occurred during verification. Please try again.";
+    return undefined;
   };
 
-  return (
-    <SafeAreaView
-      style={{
-        flex: 1,
-        backgroundColor: step === 5 || step === 6 ? "#0F172A" : "white",
-      }}
-      edges={step === 5 || step === 6 ? [] : ["top", "bottom"]}
-    >
-      <StatusBar
-        style={step === 5 || step === 6 ? "light" : "dark"}
-        translucent={true}
-      />
+  const isWithdrawReady = canUserWithdraw(kycStatusData, kycData, user);
 
-      {isLevel2Rejected && specificRejectionReason && step !== 5 && (
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: "white" }} edges={["top", "bottom"]}>
+      <StatusBar style="dark" translucent={true} />
+
+      {isTier2Rejected && rejectionReason && step === 1 && (
         <View
           style={{
             marginHorizontal: 20,
@@ -465,7 +210,7 @@ export default function KYCLevel2Screen() {
               Re-submission Notice
             </Text>
             <Text style={{ fontSize: 12, color: "#B91C1C", marginTop: 2, lineHeight: 16 }}>
-              {specificRejectionReason}
+              {rejectionReason}
             </Text>
           </View>
         </View>
@@ -476,72 +221,21 @@ export default function KYCLevel2Screen() {
           formData={formData}
           onChange={handleFormChange}
           onContinue={handleStep1Continue}
-          onBack={handleBack}
+          onBack={() => router.back()}
           isLoading={isSubmittingInfo}
-          error={formatErrorMessage(submitInfoError)}
+          error={localError || formatErrorMessage(submitInfoError)}
         />
       )}
 
       {step === 2 && (
-        <Step2ScanId
-          onStartScanning={(photoUri) => {
-            if (photoUri) setCapturedIdPhoto(photoUri);
-            setStep(3);
-          }}
-          onBack={handleBack}
-        />
-      )}
-
-      {step === 3 && (
-        <Step3ScanSuccessful
-          initialData={scannedData}
-          photoUri={capturedIdPhoto}
-          onConfirm={handleStep3Confirm}
-          onBack={handleBack}
-          isLoading={isScanningId || isUploadingImage}
-          error={
-            localError ||
-            formatErrorMessage(scanIdError) ||
-            (isNinRejected && idReason ? `ID Issue: ${idReason}` : undefined)
-          }
-        />
-      )}
-
-      {step === 4 && (
-        <Step4FaceIntro
-          onStartScanning={() => setStep(5)}
-          onBack={handleBack}
-        />
-      )}
-
-      {step === 5 && (
-        <Step5FaceLive
-          onScanComplete={handleFaceScanComplete}
-          onBack={handleBack}
-        />
-      )}
-
-      {step === 6 && (
-        <Step6FaceCompleted
-          photoUri={capturedSelfie}
-          onContinue={handleStep6Continue}
-          onRetake={() => {
-            setLocalError(null);
-            setStep(5);
-          }}
-          isLoading={isVerifyingFace || isUploadingImage}
-          error={
-            localError ||
-            formatErrorMessage(faceVerifyError) ||
-            (isFaceRejected && faceReason ? `Face Issue: ${faceReason}` : undefined)
-          }
-        />
-      )}
-
-      {step === 7 && (
         <Step7Congratulation
-          onFinish={handleFinishAll}
-          isPending={user?.kycStatus !== "VERIFIED" && (user?.kycLevel || 1) < 2}
+          title={isWithdrawReady ? "Withdrawals Unlocked!" : "Level 2 Submitted"}
+          subtitle={
+            isWithdrawReady
+              ? "Your BVN and Next of Kin details are verified. You can now withdraw funds to your bank account."
+              : "Your BVN and Next of Kin details have been saved and submitted. You will be notified once withdrawals are enabled."
+          }
+          onFinish={() => router.replace("/(tabs)")}
         />
       )}
     </SafeAreaView>

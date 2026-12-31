@@ -10,6 +10,7 @@ import {
 import { useState, useRef } from "react";
 import {
   Image,
+  Modal,
   Platform,
   ScrollView,
   StatusBar,
@@ -42,17 +43,14 @@ const WEALTH_PREFERENCES = [
   {
     value: "INTEREST_WEALTH",
     label: "Interest-Based Wealth",
-    subtitle: "Maximize personal growth and returns",
+    subtitle:
+      "Earn competitive annual interest (up to 10%–15% p.a.) paid out on your savings and portfolios.",
   },
   {
     value: "IMPACT_WEALTH",
     label: "Impact Wealth",
-    subtitle: "Channel growth into purposeful initiatives and causes",
-  },
-  {
-    value: "MIXED_WEALTH",
-    label: "Mixed Wealth",
-    subtitle: "Balanced approach between personal profit and impact",
+    subtitle:
+      "Interest-free disciplined savings focused on your personal goals, emergencies, and community impact.",
   },
 ];
 
@@ -65,6 +63,7 @@ export default function SignupScreen() {
   const [email, setEmail] = useState("");
   const [wealthPreference, setWealthPreference] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
+  const [showPreferenceGuide, setShowPreferenceGuide] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -460,16 +459,44 @@ export default function SignupScreen() {
           {/* Wealth Preference Dropdown */}
           <Animated.View entering={FadeInDown.duration(600).delay(480)}>
           <View style={{ marginBottom: 14 }}>
-            <Text
+            <View
               style={{
-                color: DARK,
-                fontWeight: "500",
-                fontSize: 13,
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
                 marginBottom: 8,
               }}
             >
-              Wealth Preference
-            </Text>
+              <Text
+                style={{
+                  color: DARK,
+                  fontWeight: "500",
+                  fontSize: 13,
+                }}
+              >
+                Wealth Preference
+              </Text>
+              <TouchableOpacity
+                onPress={() => setShowPreferenceGuide(true)}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
+              >
+                <Ionicons
+                  name="information-circle-outline"
+                  size={15}
+                  color={PRIMARY}
+                />
+                <Text
+                  style={{
+                    color: PRIMARY,
+                    fontSize: 12,
+                    fontWeight: "600",
+                  }}
+                >
+                  Compare types
+                </Text>
+              </TouchableOpacity>
+            </View>
             <TouchableOpacity
               onPress={() => setShowDropdown(!showDropdown)}
               style={[
@@ -549,7 +576,33 @@ export default function SignupScreen() {
               <Text style={{ color: ERROR, fontSize: 12, marginTop: 4 }}>
                 {errors.wealthPreference}
               </Text>
-            ) : null}
+            ) : wealthPreference ? (
+              <Text
+                style={{
+                  color: "#6B7280",
+                  fontSize: 11.5,
+                  marginTop: 6,
+                  lineHeight: 16,
+                }}
+              >
+                {
+                  WEALTH_PREFERENCES.find((p) => p.value === wealthPreference)
+                    ?.subtitle
+                }
+              </Text>
+            ) : (
+              <Text
+                style={{
+                  color: "#6B7280",
+                  fontSize: 11.5,
+                  marginTop: 6,
+                  lineHeight: 16,
+                }}
+              >
+                Not sure which to pick? Tap "Compare types" above to learn the
+                difference.
+              </Text>
+            )}
           </View>
           </Animated.View>
 
@@ -824,6 +877,169 @@ export default function SignupScreen() {
           </Animated.View>
         </ScrollView>
       </KeyboardAwareScreen>
+
+      <Modal
+        visible={showPreferenceGuide}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setShowPreferenceGuide(false)}
+      >
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: "rgba(0,0,0,0.5)",
+            justifyContent: "center",
+            alignItems: "center",
+            paddingHorizontal: 20,
+          }}
+        >
+          <View
+            style={{
+              backgroundColor: "#FFFFFF",
+              borderRadius: 24,
+              padding: 22,
+              width: "100%",
+              maxWidth: 380,
+            }}
+          >
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 14,
+              }}
+            >
+              <Text
+                style={{ fontSize: 18, fontWeight: "800", color: DARK }}
+              >
+                Choose Your Wealth Type
+              </Text>
+              <TouchableOpacity
+                onPress={() => setShowPreferenceGuide(false)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <Ionicons name="close" size={22} color="#6B7280" />
+              </TouchableOpacity>
+            </View>
+
+            <Text
+              style={{
+                fontSize: 12.5,
+                color: "#6B7280",
+                lineHeight: 18,
+                marginBottom: 16,
+              }}
+            >
+              Your choice sets the default for new savings plans. Here is how
+              both options work:
+            </Text>
+
+            {/* Interest-Based Wealth */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => {
+                setWealthPreference("INTEREST_WEALTH");
+                clearError("wealthPreference");
+                setShowPreferenceGuide(false);
+              }}
+              style={{
+                backgroundColor:
+                  wealthPreference === "INTEREST_WEALTH" ? "#EEF7F8" : "#F9FAFB",
+                borderColor:
+                  wealthPreference === "INTEREST_WEALTH" ? PRIMARY : "#E5E7EB",
+                borderWidth: 1.5,
+                borderRadius: 16,
+                padding: 14,
+                marginBottom: 12,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 14.5,
+                  fontWeight: "800",
+                  color: PRIMARY,
+                  marginBottom: 4,
+                }}
+              >
+                Interest-Based Wealth
+              </Text>
+              <Text
+                style={{ fontSize: 12, color: "#374151", lineHeight: 17 }}
+              >
+                • Earns competitive annual interest (up to 10%–15% p.a.){"\n"}
+                • Daily interest accrues and is credited to eligible plans{"\n"}
+                • Best if you want your savings to earn interest returns
+              </Text>
+            </TouchableOpacity>
+
+            {/* Impact Wealth */}
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={() => {
+                setWealthPreference("IMPACT_WEALTH");
+                clearError("wealthPreference");
+                setShowPreferenceGuide(false);
+              }}
+              style={{
+                backgroundColor:
+                  wealthPreference === "IMPACT_WEALTH" ? "#EEF7F8" : "#F9FAFB",
+                borderColor:
+                  wealthPreference === "IMPACT_WEALTH" ? PRIMARY : "#E5E7EB",
+                borderWidth: 1.5,
+                borderRadius: 16,
+                padding: 14,
+                marginBottom: 14,
+              }}
+            >
+              <Text
+                style={{
+                  fontSize: 14.5,
+                  fontWeight: "800",
+                  color: PRIMARY,
+                  marginBottom: 4,
+                }}
+              >
+                Impact Wealth (Interest-Free)
+              </Text>
+              <Text
+                style={{ fontSize: 12, color: "#374151", lineHeight: 17 }}
+              >
+                • Strictly zero interest accrued or displayed on your plans{"\n"}
+                • Focused on disciplined goal saving & emergency planning{"\n"}
+                • Best if you prefer interest-free, purposeful wealth building
+              </Text>
+            </TouchableOpacity>
+
+            <Text
+              style={{
+                fontSize: 11.5,
+                color: "#6B7280",
+                lineHeight: 16,
+                textAlign: "center",
+                marginBottom: 14,
+              }}
+            >
+              Note: You can pick a wealth type whenever you create a new plan.
+              On WealthFlex, switching is allowed once every 90 days.
+            </Text>
+
+            <TouchableOpacity
+              onPress={() => setShowPreferenceGuide(false)}
+              style={{
+                backgroundColor: PRIMARY,
+                borderRadius: 12,
+                paddingVertical: 13,
+                alignItems: "center",
+              }}
+            >
+              <Text style={{ color: "#FFFFFF", fontWeight: "700", fontSize: 14 }}>
+                Got It
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
       <AppToast toast={toast} onDismiss={() => setToast(null)} />
     </SafeAreaView>

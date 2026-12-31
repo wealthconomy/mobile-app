@@ -1,17 +1,13 @@
 import Header from "@/src/components/common/Header";
 import {
-  hasLevel3AddressDoc as checkHasLevel3AddressDoc,
-  isLevel2Pending as checkIsLevel2Pending,
-  isLevel2Rejected as checkIsLevel2Rejected,
-  isLevel2Verified as checkIsLevel2Verified,
-  isLevel3Pending as checkIsLevel3Pending,
-  isLevel3Rejected as checkIsLevel3Rejected,
-  isLevel3Verified as checkIsLevel3Verified,
-  faceDocStatus,
-  faceRejectionText,
-  hasLevel2Uploads,
+  canSubmitLevel3 as checkCanSubmitLevel3,
+  getTier1Status,
+  getTier2Status,
+  getTier3Status,
   idDocStatus,
+  faceDocStatus,
   idRejectionText,
+  faceRejectionText,
 } from "@/src/features/kyc/utils/kycState";
 import { RootState } from "@/src/store";
 import {
@@ -51,7 +47,7 @@ export default function SecurityScreen() {
   const [kycModalInfo, setKycModalInfo] = useState<{
     visible: boolean;
     type: "verified" | "pending";
-    tier: "Level 2" | "Level 3";
+    tier: "Level 1" | "Level 2" | "Level 3";
     title: string;
     badgeText: string;
     badgeBg: string;
@@ -106,11 +102,23 @@ export default function SecurityScreen() {
     setShowDeleteModal(true);
   };
 
-  const isLevel2Rejected = checkIsLevel2Rejected(kycDocs, user);
-  const isLevel2Verified = checkIsLevel2Verified(kycDocs, user);
-  const isLevel3Verified = checkIsLevel3Verified(kycDocs, user);
-  const hasAllLevel2Data = hasLevel2Uploads(kycDocs, user);
-  const isLevel2Pending = checkIsLevel2Pending(kycDocs, user);
+  const kycStatusData = kycData?.data;
+  const tier1Status = getTier1Status(kycStatusData, kycDocs, user);
+  const tier2Status = getTier2Status(kycStatusData, kycDocs, user);
+  const tier3Status = getTier3Status(kycStatusData, kycDocs, user);
+
+  const isLevel1Verified = tier1Status === "VERIFIED";
+  const isLevel1Pending = tier1Status === "PENDING";
+  const isLevel1Rejected = tier1Status === "REJECTED";
+
+  const isLevel2Verified = tier2Status === "VERIFIED";
+  const isLevel2Pending = tier2Status === "PENDING";
+  const isLevel2Rejected = tier2Status === "REJECTED";
+
+  const canSubmitLevel3 = checkCanSubmitLevel3(kycStatusData, kycDocs, user);
+  const isLevel3Verified = tier3Status === "VERIFIED";
+  const isLevel3Pending = tier3Status === "PENDING";
+  const isLevel3Rejected = tier3Status === "REJECTED";
 
   const isIdRejected = idDocStatus(kycDocs) === "REJECTED";
   const isFaceRejected = faceDocStatus(kycDocs) === "REJECTED";
@@ -119,6 +127,7 @@ export default function SecurityScreen() {
   const generalReason =
     idReason ||
     faceReason ||
+    kycStatusData?.kycRejectionReason ||
     kycDocs?.kycRejectionReason ||
     kycDocs?.rejectionReason ||
     user?.kycRejectionReason;
@@ -131,12 +140,6 @@ export default function SecurityScreen() {
     idReason !== faceReason
       ? `ID: ${idReason} | Face: ${faceReason}`
       : idReason || faceReason || generalReason;
-
-  const isLevel2Incomplete =
-    !isLevel2Verified && !isLevel2Rejected && !hasAllLevel2Data;
-  const hasLevel3AddressDoc = checkHasLevel3AddressDoc(kycDocs);
-  const isLevel3Rejected = checkIsLevel3Rejected(kycDocs, user);
-  const isLevel3Pending = checkIsLevel3Pending(kycDocs, user);
 
   const handleDeleteAccount = async () => {
     if (hasFundsRemaining) {
@@ -210,19 +213,69 @@ export default function SecurityScreen() {
         >
           <View className="gap-y-[12px]">
             <MenuItem
-              title="Identity Verification (Level 2)"
+              title="Identity Verification (Level 1)"
               subtitle={
-                isLevel2Verified
-                  ? "National ID & biometric face verified"
-                  : isLevel2Rejected
+                isLevel1Verified
+                  ? "Government ID & selfie verified — deposits enabled"
+                  : isLevel1Rejected
                     ? specificRejectionReason
                       ? `Rejected: ${specificRejectionReason}`
-                      : "Verification rejected - tap to review & re-upload"
-                    : isLevel2Incomplete
-                      ? "Incomplete - Tap to upload ID & Face ID"
-                      : isLevel2Pending
-                        ? "ID & face selfie submitted - under review"
-                        : "Scan your ID & verify with Face ID"
+                      : "ID or selfie rejected — tap to re-upload"
+                    : isLevel1Pending
+                      ? "In review — deposits are already unlocked"
+                      : "Government ID & live selfie to enable deposits"
+              }
+              badge={
+                isLevel1Verified
+                  ? { text: "Verified", bg: "#DCFCE7", color: "#166534" }
+                  : isLevel1Rejected
+                    ? { text: "Action Required", bg: "#FEF2F2", color: "#DC2626" }
+                    : isLevel1Pending
+                      ? { text: "In Review", bg: "#FEF9C3", color: "#854D0E" }
+                      : { text: "Required", bg: "#E0F2FE", color: "#0369A1" }
+              }
+              icon={
+                <MaterialCommunityIcons
+                  name="card-account-details-outline"
+                  size={24}
+                  color="#155D5F"
+                />
+              }
+              onPress={() => {
+                if (isLevel1Verified) {
+                  setKycModalInfo({
+                    visible: true,
+                    type: "verified",
+                    tier: "Level 1",
+                    title: "Level 1 Verified",
+                    badgeText: "Level 1 Verified",
+                    badgeBg: "#DCFCE7",
+                    badgeColor: "#166534",
+                    description:
+                      "Your Government ID and selfie are verified. Deposits are enabled. Complete Level 2 (BVN & Next of Kin) to unlock withdrawals.",
+                    primaryButtonText: isLevel2Verified
+                      ? undefined
+                      : "Proceed to Level 2",
+                    onPrimaryPress: () => {
+                      setKycModalInfo((prev) => ({ ...prev, visible: false }));
+                      router.push("/kyc/level2-intro");
+                    },
+                  });
+                  return;
+                }
+                router.push("/kyc/level1-intro");
+              }}
+            />
+            <MenuItem
+              title="BVN & Next of Kin (Level 2)"
+              subtitle={
+                isLevel2Verified
+                  ? "BVN & Next of Kin verified — withdrawals enabled"
+                  : isLevel2Rejected
+                    ? "Details rejected — tap to review & re-submit"
+                    : isLevel2Pending
+                      ? "BVN & Next of Kin submitted — under review"
+                      : "Add BVN, DOB & Next of Kin to enable withdrawals"
               }
               badge={
                 isLevel2Verified
@@ -233,11 +286,9 @@ export default function SecurityScreen() {
                         bg: "#FEF2F2",
                         color: "#DC2626",
                       }
-                    : isLevel2Incomplete
-                      ? { text: "Incomplete", bg: "#FEF3C7", color: "#B45309" }
-                      : isLevel2Pending
-                        ? { text: "In Review", bg: "#FEF9C3", color: "#854D0E" }
-                        : { text: "Required", bg: "#E0F2FE", color: "#0369A1" }
+                    : isLevel2Pending
+                      ? { text: "In Review", bg: "#FEF9C3", color: "#854D0E" }
+                      : { text: "Withdrawals", bg: "#E0F2FE", color: "#0369A1" }
               }
               icon={
                 <MaterialCommunityIcons
@@ -252,12 +303,12 @@ export default function SecurityScreen() {
                     visible: true,
                     type: "verified",
                     tier: "Level 2",
-                    title: "Identity Verified",
+                    title: "Level 2 Verified",
                     badgeText: "Level 2 Verified",
                     badgeBg: "#DCFCE7",
                     badgeColor: "#166534",
                     description:
-                      "Your Level 2 Identity Verification has been approved. You have full access to daily withdrawals and can proceed to Level 3 Address Verification.",
+                      "Your BVN and Next of Kin details are verified. Withdrawals are now enabled.",
                     primaryButtonText: isLevel3Verified
                       ? undefined
                       : "Proceed to Level 3",
@@ -273,12 +324,12 @@ export default function SecurityScreen() {
                     visible: true,
                     type: "pending",
                     tier: "Level 2",
-                    title: "Verification In Review",
+                    title: "Level 2 In Review",
                     badgeText: "In Review",
                     badgeBg: "#FEF9C3",
                     badgeColor: "#854D0E",
                     description:
-                      "Your Level 2 identity documents have been submitted and are currently being reviewed by compliance. You will be notified once complete.",
+                      "Your BVN and Next of Kin details have been submitted and are currently under review.",
                   });
                   return;
                 }
@@ -289,12 +340,12 @@ export default function SecurityScreen() {
               title="Address Verification (Level 3)"
               subtitle={
                 isLevel3Rejected
-                  ? "Document rejected - tap to review & re-upload"
+                  ? "Document rejected — tap to review & re-upload"
                   : isLevel3Verified
-                    ? "Residential address & passport verified"
+                    ? "Proof of address verified — WealthVest unlocked"
                     : isLevel3Pending
                       ? "Documents submitted and currently under review"
-                      : "Proof of residency & international passport"
+                      : "Proof of address to unlock WealthVest investing"
               }
               badge={
                 isLevel3Verified
@@ -307,14 +358,14 @@ export default function SecurityScreen() {
                       }
                     : isLevel3Pending
                       ? { text: "In Review", bg: "#FEF9C3", color: "#854D0E" }
-                      : isLevel2Verified
-                        ? { text: "Upgrade", bg: "#E0F2FE", color: "#0369A1" }
+                      : canSubmitLevel3
+                        ? { text: "WealthVest", bg: "#E0F2FE", color: "#0369A1" }
                         : { text: "Locked", bg: "#F1F5F9", color: "#64748B" }
               }
               icon={
                 <Ionicons
                   name={
-                    isLevel3Verified || isLevel2Verified
+                    isLevel3Verified || canSubmitLevel3
                       ? "location-outline"
                       : "lock-closed-outline"
                   }
@@ -322,15 +373,15 @@ export default function SecurityScreen() {
                   color={
                     isLevel3Rejected
                       ? "#DC2626"
-                      : isLevel3Verified || isLevel2Verified
+                      : isLevel3Verified || canSubmitLevel3
                         ? "#155D5F"
                         : "#94A3B8"
                   }
                 />
               }
-              isLocked={!isLevel2Verified}
+              isLocked={!canSubmitLevel3}
               onPress={() => {
-                if (!isLevel2Verified) {
+                if (!canSubmitLevel3) {
                   setShowLockedModal(true);
                   return;
                 }
@@ -344,7 +395,7 @@ export default function SecurityScreen() {
                     badgeBg: "#DCFCE7",
                     badgeColor: "#166534",
                     description:
-                      "Your Level 3 Address Verification is complete. You have full access to unlimited platform privileges, deposits, and withdrawals.",
+                      "Your Proof of Address is verified. WealthVest investing is now unlocked.",
                   });
                   return;
                 }
@@ -529,27 +580,23 @@ export default function SecurityScreen() {
               />
             </View>
             <Text className="text-[20px] font-bold text-[#1E293B] text-center mb-2">
-              Level 2 Required
+              Level 1 or Level 2 Required
             </Text>
             <Text className="text-[14px] text-[#64748B] text-center mb-6 leading-5">
-              {isLevel2Pending
-                ? "Your Level 2 Identity Verification is currently under review by compliance. Once verified, Address Verification (Level 3) will be unlocked automatically."
-                : "Address Verification (Level 3) is currently locked. You must complete and get verified for Level 2 Identity Verification before you can submit proof of address."}
+              Please submit KYC Level 1 (Government ID & Selfie) or Level 2 (BVN & Next of Kin) before submitting your Proof of Address for Level 3.
             </Text>
 
             <View className="w-full gap-y-3">
               <TouchableOpacity
                 onPress={() => {
                   setShowLockedModal(false);
-                  router.push("/kyc/level2-intro");
+                  router.push("/kyc/level1-intro");
                 }}
                 activeOpacity={0.8}
                 className="bg-[#155D5F] py-4 rounded-xl items-center w-full"
               >
                 <Text className="text-white font-bold text-[16px]">
-                  {isLevel2Pending
-                    ? "View Level 2 Status"
-                    : "Go to Level 2 Verification"}
+                  Go to Level 1 Verification
                 </Text>
               </TouchableOpacity>
 

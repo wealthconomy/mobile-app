@@ -1,30 +1,45 @@
-import { updateKycLevel, updateKycStatus, updateKycInfo } from "../slices/authSlice";
+import { updateKycInfo } from "../slices/authSlice";
 import { baseApi, ApiResponse } from "./baseApi";
 import {
-  isLevel2Verified,
-  isLevel2Rejected,
   idDocStatus,
   faceDocStatus,
   idRejectionText,
   faceRejectionText,
 } from "../../features/kyc/utils/kycState";
 
+export type KycTierStatus =
+  | "NOT_STARTED"
+  | "PENDING"
+  | "VERIFIED"
+  | "APPROVED"
+  | "REJECTED"
+  | string;
+
 export interface KycStatusResponse {
   currentLevel: number;
   status: "VERIFIED" | "PENDING" | "UNVERIFIED" | "REJECTED" | string;
   isEmailVerified?: boolean;
   isPhoneVerified?: boolean;
+  tier1Status?: KycTierStatus;
+  tier2Status?: KycTierStatus;
+  tier3Status?: KycTierStatus;
+  canDeposit?: boolean;
+  canWithdraw?: boolean;
+  canInvest?: boolean;
   nextRequirements?: string[];
-  kycRejectionReason?: string;
+  kycRejectionReason?: string | null;
 }
 
 export interface SubmitLevel2InfoRequest {
   bvn: string;
   dateOfBirth: string;
+  nextOfKinName: string;
+  nextOfKinRelationship: string;
+  nextOfKinPhone: string;
 }
 
 export interface ScanIdRequest {
-  idType: string;
+  idType: "NIN" | "DRIVERS_LICENSE" | "VOTERS_CARD" | "PASSPORT" | string;
   idNumber: string;
   idImageUrl: string;
 }
@@ -81,7 +96,6 @@ export interface KycDocumentsResponse {
   updatedAt?: string;
 }
 
-
 export const kycApi = baseApi.injectEndpoints({
   endpoints: (builder) => ({
     getKycStatus: builder.query<ApiResponse<KycStatusResponse>, void>({
@@ -94,9 +108,13 @@ export const kycApi = baseApi.injectEndpoints({
           if (kycData) {
             dispatch(
               updateKycInfo({
-                level: kycData.currentLevel !== undefined ? kycData.currentLevel : kycData.kycLevel,
+                level:
+                  kycData.currentLevel !== undefined
+                    ? kycData.currentLevel
+                    : kycData.kycLevel,
                 status: kycData.status || kycData.kycStatus,
-                rejectionReason: kycData.kycRejectionReason || kycData.rejectionReason,
+                rejectionReason:
+                  kycData.kycRejectionReason || kycData.rejectionReason,
               })
             );
           }
@@ -105,67 +123,90 @@ export const kycApi = baseApi.injectEndpoints({
         }
       },
     }),
-    submitLevel2Info: builder.mutation<ApiResponse<KycStatusResponse>, SubmitLevel2InfoRequest>({
+
+    // New KYC Level 1 — Step 1: Government ID
+    scanId: builder.mutation<ApiResponse<KycStatusResponse>, ScanIdRequest>({
+      query: (body) => ({
+        url: "/kyc/level-1/scan-id",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Kyc"],
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          const kycData = (data as any)?.data || data;
+          if (kycData) {
+            dispatch(
+              updateKycInfo({
+                level:
+                  kycData.currentLevel !== undefined
+                    ? kycData.currentLevel
+                    : kycData.kycLevel,
+                status: kycData.status || kycData.kycStatus,
+              })
+            );
+          }
+        } catch {
+          // Ignore AbortError and mutation cancellations
+        }
+      },
+    }),
+
+    // New KYC Level 1 — Step 2: Live Selfie (unlocks canDeposit & virtual account immediately)
+    faceVerify: builder.mutation<
+      ApiResponse<KycStatusResponse>,
+      FaceVerifyRequest
+    >({
+      query: (body) => ({
+        url: "/kyc/level-1/face-verify",
+        method: "POST",
+        body,
+      }),
+      invalidatesTags: ["Kyc", "User", "Wallet"],
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
+        try {
+          const { data } = await queryFulfilled;
+          const kycData = (data as any)?.data || data;
+          if (kycData) {
+            dispatch(
+              updateKycInfo({
+                level:
+                  kycData.currentLevel !== undefined
+                    ? kycData.currentLevel
+                    : kycData.kycLevel,
+                status: kycData.status || kycData.kycStatus,
+              })
+            );
+          }
+        } catch {
+          // Ignore AbortError and mutation cancellations
+        }
+      },
+    }),
+
+    // New KYC Level 2 — BVN + DOB + Next of Kin (required for withdrawals)
+    submitLevel2Info: builder.mutation<
+      ApiResponse<KycStatusResponse>,
+      SubmitLevel2InfoRequest
+    >({
       query: (body) => ({
         url: "/kyc/level-2/submit-info",
         method: "POST",
         body,
       }),
-      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
-        try {
-          const { data } = await queryFulfilled;
-          const kycData = (data as any)?.data || data;
-          if (kycData) {
-            dispatch(
-              updateKycInfo({
-                level: kycData.currentLevel !== undefined ? kycData.currentLevel : kycData.kycLevel,
-                status: kycData.status || kycData.kycStatus,
-              })
-            );
-          }
-        } catch {
-          // Ignore AbortError and mutation cancellations
-        }
-      },
-    }),
-    scanId: builder.mutation<ApiResponse<KycStatusResponse>, ScanIdRequest>({
-      query: (body) => ({
-        url: "/kyc/level-2/scan-id",
-        method: "POST",
-        body,
-      }),
-      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
-        try {
-          const { data } = await queryFulfilled;
-          const kycData = (data as any)?.data || data;
-          if (kycData) {
-            dispatch(
-              updateKycInfo({
-                level: kycData.currentLevel !== undefined ? kycData.currentLevel : kycData.kycLevel,
-                status: kycData.status || kycData.kycStatus,
-              })
-            );
-          }
-        } catch {
-          // Ignore AbortError and mutation cancellations
-        }
-      },
-    }),
-    faceVerify: builder.mutation<ApiResponse<KycStatusResponse>, FaceVerifyRequest>({
-      query: (body) => ({
-        url: "/kyc/level-2/face-verify",
-        method: "POST",
-        body,
-      }),
       invalidatesTags: ["Kyc", "User"],
-      async onQueryStarted(arg, { dispatch, queryFulfilled }) {
+      async onQueryStarted(_, { dispatch, queryFulfilled }) {
         try {
           const { data } = await queryFulfilled;
           const kycData = (data as any)?.data || data;
           if (kycData) {
             dispatch(
               updateKycInfo({
-                level: kycData.currentLevel !== undefined ? kycData.currentLevel : kycData.kycLevel,
+                level:
+                  kycData.currentLevel !== undefined
+                    ? kycData.currentLevel
+                    : kycData.kycLevel,
                 status: kycData.status || kycData.kycStatus,
               })
             );
@@ -175,7 +216,12 @@ export const kycApi = baseApi.injectEndpoints({
         }
       },
     }),
-    uploadLevel3Docs: builder.mutation<ApiResponse<KycStatusResponse>, UploadLevel3DocsRequest>({
+
+    // New KYC Level 3 — Proof of Address (mandatory for WealthVest investments)
+    uploadLevel3Docs: builder.mutation<
+      ApiResponse<KycStatusResponse>,
+      UploadLevel3DocsRequest
+    >({
       query: (body) => ({
         url: "/kyc/level-3/upload-docs",
         method: "POST",
@@ -193,7 +239,10 @@ export const kycApi = baseApi.injectEndpoints({
           if (kycData) {
             dispatch(
               updateKycInfo({
-                level: kycData.currentLevel !== undefined ? kycData.currentLevel : kycData.kycLevel,
+                level:
+                  kycData.currentLevel !== undefined
+                    ? kycData.currentLevel
+                    : kycData.kycLevel,
                 status: kycData.status || kycData.kycStatus,
               })
             );
@@ -203,6 +252,7 @@ export const kycApi = baseApi.injectEndpoints({
         }
       },
     }),
+
     getKycDocuments: builder.query<ApiResponse<KycDocumentsResponse>, void>({
       query: () => "/kyc/documents",
       providesTags: ["Kyc"],
@@ -215,28 +265,42 @@ export const kycApi = baseApi.injectEndpoints({
             const currentUser = state?.auth?.user;
             const prevLevel = currentUser?.kycLevel;
             const prevStatus = currentUser?.kycStatus;
-            const prevReason = currentUser?.kycRejectionReason ?? currentUser?.rejectionReason ?? null;
+            const prevReason =
+              currentUser?.kycRejectionReason ??
+              currentUser?.rejectionReason ??
+              null;
 
             let newStatus = kycPayload.kycStatus || prevStatus;
-            let newLevel = kycPayload.kycLevel !== undefined ? kycPayload.kycLevel : prevLevel;
+            const newLevel =
+              kycPayload.kycLevel !== undefined
+                ? kycPayload.kycLevel
+                : prevLevel;
             let newReason = kycPayload.kycRejectionReason ?? null;
 
-            if (isLevel2Rejected(kycPayload, currentUser)) {
+            const idRejected = idDocStatus(kycPayload) === "REJECTED";
+            const faceRejected = faceDocStatus(kycPayload) === "REJECTED";
+            if (idRejected || faceRejected) {
               newStatus = "REJECTED";
-              const idReason = idDocStatus(kycPayload) === "REJECTED" ? idRejectionText(kycPayload) : null;
-              const faceReason = faceDocStatus(kycPayload) === "REJECTED" ? faceRejectionText(kycPayload) : null;
-              newReason = (idReason && faceReason && idReason !== faceReason)
-                ? `ID: ${idReason} | Face: ${faceReason}`
-                : idReason || faceReason || kycPayload.kycRejectionReason || kycPayload.rejectionReason || prevReason;
-            } else if (isLevel2Verified(kycPayload, currentUser)) {
-              newStatus = "VERIFIED";
-              newLevel = Math.max(newLevel ?? 0, 2);
-              newReason = null;
+              const idReason = idRejected ? idRejectionText(kycPayload) : null;
+              const faceReason = faceRejected
+                ? faceRejectionText(kycPayload)
+                : null;
+              newReason =
+                idReason && faceReason && idReason !== faceReason
+                  ? `ID: ${idReason} | Face: ${faceReason}`
+                  : idReason ||
+                    faceReason ||
+                    kycPayload.kycRejectionReason ||
+                    kycPayload.rejectionReason ||
+                    prevReason;
             }
 
-            const hasLevelChanged = newLevel !== undefined && newLevel !== prevLevel;
-            const hasStatusChanged = newStatus !== undefined && newStatus !== prevStatus;
-            const hasReasonChanged = (newReason || null) !== (prevReason || null);
+            const hasLevelChanged =
+              newLevel !== undefined && newLevel !== prevLevel;
+            const hasStatusChanged =
+              newStatus !== undefined && newStatus !== prevStatus;
+            const hasReasonChanged =
+              (newReason || null) !== (prevReason || null);
 
             if (hasLevelChanged || hasStatusChanged || hasReasonChanged) {
               dispatch(
@@ -247,8 +311,13 @@ export const kycApi = baseApi.injectEndpoints({
                 })
               );
 
-              if (hasStatusChanged && (newStatus === "VERIFIED" || newStatus === "REJECTED")) {
-                dispatch(baseApi.util.invalidateTags(["User", "Notification"]));
+              if (
+                hasStatusChanged &&
+                (newStatus === "VERIFIED" || newStatus === "REJECTED")
+              ) {
+                dispatch(
+                  baseApi.util.invalidateTags(["User", "Notification"])
+                );
               }
             }
           }

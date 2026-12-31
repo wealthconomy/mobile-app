@@ -13,7 +13,7 @@ import { useGetPublicConfigQuery } from "@/src/store/api/configApi";
 import { useGetWalletSummaryQuery, walletApi } from "@/src/store/api/walletApi";
 import { useGetKycStatusQuery, useGetKycDocumentsQuery } from "@/src/store/api/kycApi";
 import { updateKycLevel } from "@/src/store/slices/authSlice";
-import { isLevel2Verified } from "@/src/features/kyc/utils/kycState";
+import { canUserDeposit } from "@/src/features/kyc/utils/kycState";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons";
 import { BlurView } from "expo-blur";
@@ -72,19 +72,10 @@ export default function DepositScreen() {
 
   const kycDocsPayload: any = kycDocsResponse?.data;
   const kycDocs: any = kycDocsPayload?.data || kycDocsPayload;
-  const currentKycLevel = kycData?.data?.currentLevel ?? user?.kycLevel ?? 1;
-  const kycStatus = String(kycData?.data?.status || user?.kycStatus || "").toUpperCase();
+  const kycStatusData = kycData?.data;
 
-  const isKycVerified =
-    isLevel2Verified(kycDocs, user) ||
-    (currentKycLevel >= 2 && (kycStatus === "VERIFIED" || kycStatus === "APPROVED"));
-
-  useEffect(() => {
-    if (isKycVerified && (user?.kycLevel || 1) < 2) {
-      dispatch(updateKycLevel(2));
-      AsyncStorage.setItem("@wealth_kyc_level_2_completed", "true").catch(() => {});
-    }
-  }, [isKycVerified, user?.kycLevel, dispatch]);
+  // Deposits unlock immediately once KYC Level 1 (Government ID & Selfie) is submitted
+  const isKycVerified = canUserDeposit(kycStatusData, kycDocs, user);
 
   const { data: wallet, refetch: refetchWallet } = useGetWalletSummaryQuery(
     undefined,
@@ -933,7 +924,7 @@ export default function DepositScreen() {
         </ScrollView>
       </KeyboardAwareScreen>
 
-      {/* KYC Level 2 Verification Gate Modal */}
+      {/* KYC Level 1 Verification Gate Modal */}
       <Modal visible={!isKycVerified && !isLoadingKycStatus && !isLoadingKycDocs} transparent animationType="fade">
         <View className="flex-1 bg-black/60 justify-center items-center px-6">
           <View className="bg-white rounded-[28px] p-7 items-center w-full max-w-[340px]">
@@ -941,15 +932,15 @@ export default function DepositScreen() {
               <Ionicons name="shield-outline" size={34} color="#155D5F" />
             </View>
             <Text className="text-[#1A1A1A] font-extrabold text-[20px] text-center mb-2">
-              Identity Verification Required
+              Complete KYC Level 1 to Deposit
             </Text>
             <Text className="text-[#64748B] text-[13.5px] text-center mb-6 leading-[20px]">
-              To make deposits and prevent unauthorized financial transactions, Central Bank & Anti-Money Laundering (AML) regulations require you to complete KYC Level 2 identity verification.
+              Please submit your Government ID and a quick live selfie (KYC Level 1) to unlock deposits. You can start depositing right away while your documents are under review.
             </Text>
             <ThemedButton
-              title="Verify Identity Now"
+              title="Complete Level 1 Now"
               onPress={() => {
-                router.replace("/kyc/level2-intro");
+                router.replace("/kyc/level1-intro");
               }}
               style={{ width: "100%", backgroundColor: "#155D5F", height: 50, borderRadius: 14 }}
             />

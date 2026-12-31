@@ -1,11 +1,18 @@
+import { AppRefreshIndicator } from "@/src/components/common/AppRefreshIndicator";
 import { BalanceText } from "@/src/components/common/BalanceText";
 import Header from "@/src/components/common/Header";
 import { PortfolioPreferenceMenu } from "@/src/components/common/PortfolioPreferenceMenu";
 import { PortfolioDetailSkeleton } from "@/src/features/home/components/DashboardSkeletons";
 import { RootState } from "@/src/store";
-import { WealthGroup } from "@/src/store/slices/wealthGroupSlice";
+import {
+  useGetGroupMembersQuery,
+  useGetSystemConfigsQuery,
+  useListGroupsQuery,
+} from "@/src/store/api/groupApi";
+import { useGetPortfolioConfigQuery } from "@/src/store/api/portfolioApi";
+import { WealthGroupModel } from "@/src/types/group";
 import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect, router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { ArrowUp, Eye, EyeOff, Search, Users } from "lucide-react-native";
 import { useCallback, useEffect, useState } from "react";
@@ -20,10 +27,6 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useSelector } from "react-redux";
-import { AppRefreshIndicator } from "@/src/components/common/AppRefreshIndicator";
-import { useListGroupsQuery, useGetGroupMembersQuery, useGetSystemConfigsQuery } from "@/src/store/api/groupApi";
-import { useGetPortfolioConfigQuery } from "@/src/store/api/portfolioApi";
-import { WealthGroupModel } from "@/src/types/group";
 
 const THEME = "#155D5F"; // Deep teal
 const THEME_BG = "#F2FFFF"; // Request color for info cards
@@ -104,7 +107,10 @@ const CREATE_CATEGORIES = [
 ];
 
 export const isGroupTerminated = (g: WealthGroupModel) => {
-  const s = (g.status || (g as any).state || "").toString().trim().toUpperCase();
+  const s = (g.status || (g as any).state || "")
+    .toString()
+    .trim()
+    .toUpperCase();
   return (
     s === "TERMINATED" ||
     s === "DISSOLVED" ||
@@ -123,7 +129,10 @@ export const isGroupTerminated = (g: WealthGroupModel) => {
 //  2. The end date has passed (regardless of backend status).
 // Reaching the target amount alone does NOT complete a group — it runs until end date.
 export const isGroupCompleted = (g: WealthGroupModel) => {
-  const s = (g.status || (g as any).state || "").toString().trim().toUpperCase();
+  const s = (g.status || (g as any).state || "")
+    .toString()
+    .trim()
+    .toUpperCase();
   const dateEnded = isGroupDateEnded(g);
   // Only trust the COMPLETED backend status if the date has also elapsed.
   // This prevents a group that hit its target early from being wrongly flagged.
@@ -142,7 +151,10 @@ export const isGroupDateEnded = (g: WealthGroupModel) => {
       const [day, month, year] = parts;
       if (!isNaN(day) && !isNaN(month) && !isNaN(year)) {
         // End of that day in UTC
-        return new Date(Date.UTC(year, month - 1, day, 23, 59, 59)).getTime() < Date.now();
+        return (
+          new Date(Date.UTC(year, month - 1, day, 23, 59, 59)).getTime() <
+          Date.now()
+        );
       }
     }
   }
@@ -150,10 +162,22 @@ export const isGroupDateEnded = (g: WealthGroupModel) => {
   if (isNaN(d.getTime())) return false;
   // If the stored date is already end-of-day (23:59:59) use as-is.
   // If it's midnight (00:00:00) treat the whole day as still active.
-  const isStartOfDay = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0;
+  const isStartOfDay =
+    d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0;
   if (isStartOfDay) {
     // The group is active through the end of that UTC day
-    return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59)).getTime() < Date.now();
+    return (
+      new Date(
+        Date.UTC(
+          d.getUTCFullYear(),
+          d.getUTCMonth(),
+          d.getUTCDate(),
+          23,
+          59,
+          59,
+        ),
+      ).getTime() < Date.now()
+    );
   }
   return d.getTime() < Date.now();
 };
@@ -171,7 +195,8 @@ export const getGroupTotalSavingsKobo = (g: WealthGroupModel): number => {
     }
     const rawCycle = (g as any).currentCycleSavings;
     if (rawCycle !== undefined && rawCycle !== null) {
-      const n = typeof rawCycle === "string" ? parseFloat(rawCycle) : Number(rawCycle);
+      const n =
+        typeof rawCycle === "string" ? parseFloat(rawCycle) : Number(rawCycle);
       return isNaN(n) ? 0 : n;
     }
     if (g.currentCycle && g.totalCycles && g.currentCycle >= g.totalCycles) {
@@ -184,15 +209,16 @@ export const getGroupTotalSavingsKobo = (g: WealthGroupModel): number => {
 };
 
 // Check if a user has already fully withdrawn their funds from a completed group
-export const isUserFullySettledInGroup = (g: WealthGroupModel, uid?: string): boolean => {
+export const isUserFullySettledInGroup = (
+  g: WealthGroupModel,
+  uid?: string,
+): boolean => {
   if (!uid) return false;
   if (isGroupTerminated(g)) return true;
   if ((g.groupType ?? (g as any).type) === "ROTATIONAL") return true;
 
   const membersList =
-    (g as any).members ||
-    (g as any).groupMembers ||
-    (g as any).membersList;
+    (g as any).members || (g as any).groupMembers || (g as any).membersList;
   if (Array.isArray(membersList) && membersList.length > 0) {
     const myMember = membersList.find((m: any) => {
       const mUid =
@@ -200,11 +226,16 @@ export const isUserFullySettledInGroup = (g: WealthGroupModel, uid?: string): bo
         m?.id ||
         m?.user?.id ||
         (m as any)?.user?._id ||
-        (typeof m?.userId === "object" ? (m?.userId?.id || (m?.userId as any)?._id) : null);
+        (typeof m?.userId === "object"
+          ? m?.userId?.id || (m?.userId as any)?._id
+          : null);
       return mUid === uid;
     });
     // If the member record exists and their totalContributed is 0 or less, they've withdrawn their money
-    if (myMember && parseFloat(myMember.totalContributed?.toString() || "0") <= 0) {
+    if (
+      myMember &&
+      parseFloat(myMember.totalContributed?.toString() || "0") <= 0
+    ) {
       return true;
     }
   }
@@ -221,12 +252,16 @@ function CompletedGroupWatcher({
   currentUserId?: string;
   onUpdate: (
     groupId: string,
-    data: { myContributedKobo: number; hasWithdrawn: boolean; groupTotalKobo: number }
+    data: {
+      myContributedKobo: number;
+      hasWithdrawn: boolean;
+      groupTotalKobo: number;
+    },
   ) => void;
 }) {
   const { data: membersData } = useGetGroupMembersQuery(
     { id: groupId },
-    { skip: !groupId }
+    { skip: !groupId },
   );
 
   useEffect(() => {
@@ -237,17 +272,22 @@ function CompletedGroupWatcher({
         m?.id ||
         m?.user?.id ||
         (m as any)?.user?._id ||
-        (typeof m?.userId === "object" ? (m?.userId?.id || (m?.userId as any)?._id) : null);
+        (typeof m?.userId === "object"
+          ? m?.userId?.id || (m?.userId as any)?._id
+          : null);
       return mUid === currentUserId;
     });
 
-    const contributedKobo = parseFloat(myMember?.totalContributed?.toString() || "0") || 0;
+    const contributedKobo =
+      parseFloat(myMember?.totalContributed?.toString() || "0") || 0;
     const groupTotal = membersData.items.reduce(
-      (sum: number, m: any) => sum + (parseFloat(m.totalContributed?.toString() || "0") || 0),
-      0
+      (sum: number, m: any) =>
+        sum + (parseFloat(m.totalContributed?.toString() || "0") || 0),
+      0,
     );
     // hasWithdrawn is true ONLY if member record exists and their contribution has been reduced to 0
-    const hasWithdrawn = myMember !== null && myMember !== undefined && contributedKobo <= 0;
+    const hasWithdrawn =
+      myMember !== null && myMember !== undefined && contributedKobo <= 0;
 
     onUpdate(groupId, {
       myContributedKobo: contributedKobo,
@@ -270,10 +310,10 @@ export default function WealthGroupScreen() {
       pollingInterval: 10000,
       refetchOnFocus: true,
       refetchOnMountOrArgChange: 30,
-    }
+    },
   );
   const portfolioPreference = useSelector(
-    (state: RootState) => state.portfolioPreference.group
+    (state: RootState) => state.portfolioPreference.group,
   );
   const showInterest = portfolioPreference !== "Impact Wealth";
   const { data: configData } = useGetPortfolioConfigQuery();
@@ -291,7 +331,9 @@ export default function WealthGroupScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [showBalance, setShowBalance] = useState(true);
   const [showTips, setShowTips] = useState(true);
-  const [activeTab, setActiveTab] = useState<"ongoing" | "completed">("ongoing");
+  const [activeTab, setActiveTab] = useState<"ongoing" | "completed">(
+    "ongoing",
+  );
   const [searchQuery, setSearchQuery] = useState("");
 
   const handleRefresh = async () => {
@@ -318,7 +360,9 @@ export default function WealthGroupScreen() {
       (g as any).membershipStatus ||
       (g as any).memberStatus ||
       ""
-    ).toString().toUpperCase();
+    )
+      .toString()
+      .toUpperCase();
 
     if (
       userStatus === "REMOVED" ||
@@ -345,9 +389,7 @@ export default function WealthGroupScreen() {
 
     // 4. Check populated members array
     const membersList =
-      (g as any).members ||
-      (g as any).groupMembers ||
-      (g as any).membersList;
+      (g as any).members || (g as any).groupMembers || (g as any).membersList;
     if (Array.isArray(membersList) && membersList.length > 0) {
       const found = membersList.some((m: any) => {
         if (!m) return false;
@@ -390,12 +432,12 @@ export default function WealthGroupScreen() {
   const rawGroups: WealthGroupModel[] = Array.isArray(groupsData?.items)
     ? groupsData.items
     : Array.isArray((groupsData as any)?.data?.items)
-    ? (groupsData as any).data.items
-    : Array.isArray((groupsData as any)?.data)
-    ? (groupsData as any).data
-    : Array.isArray(groupsData)
-    ? (groupsData as any)
-    : [];
+      ? (groupsData as any).data.items
+      : Array.isArray((groupsData as any)?.data)
+        ? (groupsData as any).data
+        : Array.isArray(groupsData)
+          ? (groupsData as any)
+          : [];
 
   // Deduplicate groups by unique ID (id or _id) to strictly prevent duplicate entries
   const uniqueGroupsMap = new Map<string, WealthGroupModel>();
@@ -406,7 +448,7 @@ export default function WealthGroupScreen() {
         g._id ||
         g.groupId ||
         g.group_id ||
-        (g.name ? `${g.name}_${g.createdAt || ""}` : "")
+        (g.name ? `${g.name}_${g.createdAt || ""}` : ""),
     ).trim();
     if (id) {
       uniqueGroupsMap.set(id, { ...g, id: String(g.id || g._id || id) });
@@ -416,7 +458,8 @@ export default function WealthGroupScreen() {
 
   // Filter out completed, terminated, AND date-ended groups from discovery (trending/recommended)
   const activeDiscoveryGroups = allGroups.filter(
-    (g) => !isGroupCompleted(g) && !isGroupTerminated(g) && !isGroupDateEnded(g)
+    (g) =>
+      !isGroupCompleted(g) && !isGroupTerminated(g) && !isGroupDateEnded(g),
   );
 
   // Map API groups to DiscoveryGroup interface
@@ -429,10 +472,16 @@ export default function WealthGroupScreen() {
       1;
 
     const rawFreq = (g.frequency || "MONTHLY").toString().toUpperCase();
-    const freqSuffix = rawFreq.includes("DAILY") ? "Daily" : rawFreq.includes("WEEKLY") ? "Weekly" : "Monthly";
+    const freqSuffix = rawFreq.includes("DAILY")
+      ? "Daily"
+      : rawFreq.includes("WEEKLY")
+        ? "Weekly"
+        : "Monthly";
     const frequencyLabel = rawFreq.charAt(0) + rawFreq.slice(1).toLowerCase();
 
-    const rawType = (g.groupType || (g as any).type || "FIXED").toString().toUpperCase();
+    const rawType = (g.groupType || (g as any).type || "FIXED")
+      .toString()
+      .toUpperCase();
     let groupTypeLabel = "Fixed Group";
     if (rawType.includes("FLEX")) {
       groupTypeLabel = "Flex Group";
@@ -441,10 +490,12 @@ export default function WealthGroupScreen() {
     }
 
     const rawTarget = parseFloat(g.targetAmount?.toString() || "0");
-    const targetNaira = rawTarget > 0 ? (rawTarget / 100).toLocaleString() : "0";
+    const targetNaira =
+      rawTarget > 0 ? (rawTarget / 100).toLocaleString() : "0";
 
     const rawContrib = parseFloat(g.contributionAmount?.toString() || "0");
-    const contribNaira = rawContrib > 0 ? (rawContrib / 100).toLocaleString() : null;
+    const contribNaira =
+      rawContrib > 0 ? (rawContrib / 100).toLocaleString() : null;
 
     const formattedEnd = g.endDate
       ? (() => {
@@ -460,7 +511,9 @@ export default function WealthGroupScreen() {
       category: g.category || "General",
       groupTypeLabel,
       targetAmountText: `Target: ₦${targetNaira}`,
-      contributionText: contribNaira ? `₦${contribNaira} / ${freqSuffix}` : `${freqSuffix} contribution`,
+      contributionText: contribNaira
+        ? `₦${contribNaira} / ${freqSuffix}`
+        : `${freqSuffix} contribution`,
       dailyAmount: `Target: ₦${targetNaira}`,
       endDate: formattedEnd,
       growth: "₦0/day",
@@ -478,23 +531,30 @@ export default function WealthGroupScreen() {
   );
 
   // Sort discovery groups by member count for Trending
-  const sortedDiscoveryGroups = [...filteredGroups].sort((a, b) => b.members - a.members);
+  const sortedDiscoveryGroups = [...filteredGroups].sort(
+    (a, b) => b.members - a.members,
+  );
 
   const trendingGroups = sortedDiscoveryGroups.slice(0, 5);
   const recommendedGroups = [...filteredGroups].slice(0, 5);
 
   const ongoingGroups = allGroups.filter(
-    (g) => isUserMemberOfGroup(g) && !isGroupCompleted(g) && !isGroupTerminated(g) && !isGroupDateEnded(g)
+    (g) =>
+      isUserMemberOfGroup(g) &&
+      !isGroupCompleted(g) &&
+      !isGroupTerminated(g) &&
+      !isGroupDateEnded(g),
   );
   // A group enters "completed" only once its end date has elapsed (date is the source of truth).
   const completedGroups = allGroups.filter(
-    (g) => isUserMemberOfGroup(g) && !isGroupTerminated(g) && isGroupDateEnded(g)
+    (g) =>
+      isUserMemberOfGroup(g) && !isGroupTerminated(g) && isGroupDateEnded(g),
   );
 
   useFocusEffect(
     useCallback(() => {
       refetch();
-    }, [refetch])
+    }, [refetch]),
   );
 
   const currentUserId = currentUser?.id || (currentUser as any)?._id;
@@ -505,13 +565,24 @@ export default function WealthGroupScreen() {
   }, [currentUserId]);
 
   const [completedStatusMap, setCompletedStatusMap] = useState<
-    Record<string, { myContributedKobo: number; hasWithdrawn: boolean; groupTotalKobo: number }>
+    Record<
+      string,
+      {
+        myContributedKobo: number;
+        hasWithdrawn: boolean;
+        groupTotalKobo: number;
+      }
+    >
   >({});
 
   const handleWatcherUpdate = useCallback(
     (
       groupId: string,
-      data: { myContributedKobo: number; hasWithdrawn: boolean; groupTotalKobo: number }
+      data: {
+        myContributedKobo: number;
+        hasWithdrawn: boolean;
+        groupTotalKobo: number;
+      },
     ) => {
       setCompletedStatusMap((prev) => {
         const existing = prev[groupId];
@@ -526,7 +597,7 @@ export default function WealthGroupScreen() {
         return { ...prev, [groupId]: data };
       });
     },
-    []
+    [],
   );
 
   // 1. Ongoing active groups savings
@@ -544,7 +615,10 @@ export default function WealthGroupScreen() {
       if (status.hasWithdrawn) {
         return acc; // Current user fully withdrew their contribution, strictly exclude from subwealthcard!
       }
-      const amountKobo = status.groupTotalKobo > 0 ? status.groupTotalKobo : status.myContributedKobo;
+      const amountKobo =
+        status.groupTotalKobo > 0
+          ? status.groupTotalKobo
+          : status.myContributedKobo;
       return acc + (amountKobo > 0 ? amountKobo : getGroupTotalSavingsKobo(g));
     }
 
@@ -562,11 +636,11 @@ export default function WealthGroupScreen() {
     return (
       <SafeAreaView style={{ flex: 1 }} className="bg-white" edges={["top"]}>
         <StatusBar style="dark" />
-      <Header
-        title="WealthGroup"
-        onBack={handleBack}
-        rightElement={<PortfolioPreferenceMenu portfolioType="group" />}
-      />
+        <Header
+          title="WealthGroup"
+          onBack={handleBack}
+          rightElement={<PortfolioPreferenceMenu portfolioType="group" />}
+        />
         <PortfolioDetailSkeleton />
       </SafeAreaView>
     );
@@ -653,7 +727,6 @@ export default function WealthGroupScreen() {
                   <Text className="text-[#4B5563] text-[14px] font-extrabold">
                     Total Savings
                   </Text>
-
                 </View>
                 <TouchableOpacity
                   onPress={() => setShowBalance(!showBalance)}
@@ -694,7 +767,19 @@ export default function WealthGroupScreen() {
                     maxFontSizeMultiplier={1.35}
                     className="text-[#4B5563] text-[13px] leading-[18px] font-kumbh-semibold"
                   >
-                    Your wealth grew by ₦{(ongoingGroups.reduce((acc, g) => acc + (parseFloat(g.dailyWealthGrowth?.toString() || "0")), 0) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} today
+                    Your wealth grew by ₦
+                    {(
+                      ongoingGroups.reduce(
+                        (acc, g) =>
+                          acc +
+                          parseFloat(g.dailyWealthGrowth?.toString() || "0"),
+                        0,
+                      ) / 100
+                    ).toLocaleString("en-US", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}{" "}
+                    today
                   </Text>
                   <ArrowUp size={14} color="#4CAF50" />
                 </View>
@@ -771,18 +856,39 @@ export default function WealthGroupScreen() {
                 <Ionicons name="close" size={20} color={THEME} />
               </TouchableOpacity>
               <Text
-                className="font-extrabold text-[14px] mb-2 pr-8"
+                className="font-extrabold text-[14px] mb-3 pr-8"
                 style={{ color: "#155D5F" }}
               >
-                What's on Wealth Group?
+                What's on WealthGroup?
               </Text>
-              <Text
-                maxFontSizeMultiplier={1.35}
-                className="text-[13px] leading-[18px] mb-4 font-kumbh-semibold pr-6"
-                style={{ color: "#155D5F" }}
-              >
-                A community-powered savings feature for collective financial goals. Your interest rate depends on how much you save and for how long. Groups support between <Text className="font-bold">{groupMinMembers} to {groupMaxMembers} members</Text>.
-              </Text>
+              <View className="mb-4" style={{ gap: 6 }}>
+                {(showInterest
+                  ? [
+                      "Don't struggle alone; create or join a WealthGroup and stay motivated and accountable",
+                      "Grow wealth with attractive returns up to 14% per annum.",
+                      "Minimum WealthGroup duration of 90 days.",
+                      "You can start a WealthGroup with as low as ₦10,000",
+                      "Early liquidation attracts a penalty.",
+                    ]
+                  : [
+                      "Don't struggle alone; create or join a WealthGroup and stay motivated and accountable",
+                      "Minimum WealthGroup duration of 90 days.",
+                      "You can start a WealthGroup with as low as ₦10,000",
+                      "Early liquidation attracts a penalty.",
+                    ]
+                ).map((tip, i) => (
+                  <View key={i} className="flex-row items-start">
+                    <Text className="mr-2 text-[12px]">✅</Text>
+                    <Text
+                      maxFontSizeMultiplier={1.35}
+                      className="text-[12.5px] flex-1 leading-[17px] font-kumbh-semibold"
+                      style={{ color: "#155D5F" }}
+                    >
+                      {tip}
+                    </Text>
+                  </View>
+                ))}
+              </View>
               <View style={{ gap: 10 }}>
                 <TipRow
                   label="Fixed Contribution Groups"
@@ -920,7 +1026,8 @@ export default function WealthGroupScreen() {
             ongoingGroups.length > 0 ? (
               <View className="space-y-6 mb-10">
                 {ongoingGroups.map((g: WealthGroupModel) => {
-                  const targetNum = (parseFloat(g.targetAmount?.toString() || "10000000")) / 100;
+                  const targetNum =
+                    parseFloat(g.targetAmount?.toString() || "10000000") / 100;
 
                   // For ROTATIONAL: show active cycle savings via getGroupTotalSavingsKobo(g).
                   // For FIXED/FLEX: show totalSavings.
@@ -929,8 +1036,12 @@ export default function WealthGroupScreen() {
                   const currentNum = displayKobo / 100;
 
                   // Progress bar: always against targetAmount (lifetime for all types)
-                  const progressRatio = targetNum > 0 ? (currentNum / targetNum) * 100 : 0;
-                  const formattedPct = progressRatio >= 100 ? "100%" : `${progressRatio.toFixed(1)}%`;
+                  const progressRatio =
+                    targetNum > 0 ? (currentNum / targetNum) * 100 : 0;
+                  const formattedPct =
+                    progressRatio >= 100
+                      ? "100%"
+                      : `${progressRatio.toFixed(1)}%`;
                   const barWidth = Math.min(Math.max(progressRatio, 2), 100);
 
                   const memberCount =
@@ -961,7 +1072,11 @@ export default function WealthGroupScreen() {
                       }}
                     >
                       <View className="w-16 h-16 rounded-xl overflow-hidden mr-4">
-                        <GroupCoverImage uri={g.coverImage} name={g.name} size={64} />
+                        <GroupCoverImage
+                          uri={g.coverImage}
+                          name={g.name}
+                          size={64}
+                        />
                       </View>
                       <View className="flex-1">
                         <Text className="text-[16px] font-bold text-[#1A1A1A] mb-1">
@@ -971,17 +1086,23 @@ export default function WealthGroupScreen() {
                           <Text className="text-[13px] font-bold text-[#4B5563]">
                             Progress:{" "}
                             <Text className="text-[#155D5F] font-black">
-                              ₦{currentNum.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                              ₦
+                              {currentNum.toLocaleString("en-US", {
+                                minimumFractionDigits: 2,
+                                maximumFractionDigits: 2,
+                              })}
                             </Text>
                             <Text
                               maxFontSizeMultiplier={1.35}
                               className="text-[12px] leading-[16px] text-[#4B5563] font-kumbh-semibold"
                             >
-                              {" "}({formattedPct})
+                              {" "}
+                              ({formattedPct})
                             </Text>
                           </Text>
                           <Text className="text-[12px] font-bold text-[#4B5563]">
-                            {memberCount} {memberCount === 1 ? "member" : "members"}
+                            {memberCount}{" "}
+                            {memberCount === 1 ? "member" : "members"}
                           </Text>
                         </View>
                         {/* Progress Bar */}
@@ -1055,13 +1176,27 @@ function TipRow({ label, text }: { label: string; text: string }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
       <Text
-        style={{ color: "#155D5F", marginRight: 6, fontSize: 12, fontWeight: "900", lineHeight: 17 }}
+        style={{
+          color: "#155D5F",
+          marginRight: 6,
+          fontSize: 12,
+          fontWeight: "900",
+          lineHeight: 17,
+        }}
       >
         •
       </Text>
       <Text
         maxFontSizeMultiplier={1.35}
-        style={{ color: "#155D5F", flex: 1, flexShrink: 1, fontSize: 13, lineHeight: 18, fontFamily: "KumbhSans_600SemiBold", fontWeight: "600" }}
+        style={{
+          color: "#155D5F",
+          flex: 1,
+          flexShrink: 1,
+          fontSize: 13,
+          lineHeight: 18,
+          fontFamily: "KumbhSans_600SemiBold",
+          fontWeight: "600",
+        }}
       >
         <Text style={{ fontWeight: "800" }}>{label}:</Text> {text}
       </Text>
@@ -1092,7 +1227,9 @@ function DiscoverySection({
           {title}
         </Text>
         <TouchableOpacity onPress={onViewAll}>
-          <Text className="text-[14px] font-extrabold text-[#374151]">View all</Text>
+          <Text className="text-[14px] font-extrabold text-[#374151]">
+            View all
+          </Text>
         </TouchableOpacity>
       </View>
       {data.length > 0 ? (
@@ -1279,7 +1416,7 @@ function CompletedGroupCard({
   const isTerm = isGroupTerminated(group);
   const { data: membersData } = useGetGroupMembersQuery(
     { id: group.id },
-    { skip: !group.id }
+    { skip: !group.id },
   );
 
   const membersList =
@@ -1298,48 +1435,66 @@ function CompletedGroupCard({
           m?.id ||
           m?.user?.id ||
           (m as any)?.user?._id ||
-          (typeof m?.userId === "object" ? (m?.userId?.id || (m?.userId as any)?._id) : null);
+          (typeof m?.userId === "object"
+            ? m?.userId?.id || (m?.userId as any)?._id
+            : null);
         return memberUid === uid;
       })
     : null;
 
   const myContributedKobo = parseFloat(
-    myMember?.totalContributed?.toString() || "0"
+    myMember?.totalContributed?.toString() || "0",
   );
 
   // For completed (non-terminated) groups: use the group's total savings for the display amount
-  const rawSavings = parseFloat(
-    (group.totalSavings ?? group.currentBalance ?? "0").toString()
-  ) || 0;
+  const rawSavings =
+    parseFloat(
+      (group.totalSavings ?? group.currentBalance ?? "0").toString(),
+    ) || 0;
   const totalContributedKobo = Array.isArray(membersList)
     ? membersList.reduce(
         (sum: number, m: any) =>
           sum + (parseFloat(m?.totalContributed?.toString() || "0") || 0),
-        0
+        0,
       )
     : 0;
-  const groupTotalNaira = (
-    totalContributedKobo > 0 ? totalContributedKobo : rawSavings
-  ) / 100;
+  const groupTotalNaira =
+    (totalContributedKobo > 0 ? totalContributedKobo : rawSavings) / 100;
 
   // User has fully settled when they are a member and their own contribution is 0 on a completed (non-terminated) group
   // (backend zeros out totalContributed after withdrawal)
-  const hasFullySettled = !isTerm && myMember !== null && myMember !== undefined && myContributedKobo <= 0;
+  const hasFullySettled =
+    !isTerm &&
+    myMember !== null &&
+    myMember !== undefined &&
+    myContributedKobo <= 0;
 
   // Badge config
-  const badgeColor = isTerm ? "#EF4444" : hasFullySettled ? "#16A34A" : "#10B981";
+  const badgeColor = isTerm
+    ? "#EF4444"
+    : hasFullySettled
+      ? "#16A34A"
+      : "#10B981";
   const badgeBg = isTerm ? "#FEF2F2" : hasFullySettled ? "#F0FDF4" : "#ECFDF5";
-  const badgeLabel = isTerm ? "Terminated" : hasFullySettled ? "Fully Settled" : "Completed";
+  const badgeLabel = isTerm
+    ? "Terminated"
+    : hasFullySettled
+      ? "Fully Settled"
+      : "Completed";
   const badgeIcon: any = isTerm ? "close-circle" : "checkmark-circle";
 
   // Secondary info line
   const infoText = isTerm
     ? "All savings refunded to member wallets"
     : hasFullySettled
-    ? "Your savings have been withdrawn to your wallet"
-    : `Group total: ₦${groupTotalNaira.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      ? "Your savings have been withdrawn to your wallet"
+      : `Group total: ₦${groupTotalNaira.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-  const infoColor = isTerm ? "#B91C1C" : hasFullySettled ? "#166534" : "#4B5563";
+  const infoColor = isTerm
+    ? "#B91C1C"
+    : hasFullySettled
+      ? "#166534"
+      : "#4B5563";
 
   return (
     <TouchableOpacity
@@ -1363,7 +1518,11 @@ function CompletedGroupCard({
         shadowRadius: 6,
         elevation: 1,
         borderWidth: 1,
-        borderColor: isTerm ? "#FECACA" : hasFullySettled ? "#BBF7D0" : "#F1F5F9",
+        borderColor: isTerm
+          ? "#FECACA"
+          : hasFullySettled
+            ? "#BBF7D0"
+            : "#F1F5F9",
       }}
     >
       {/* Thumbnail */}
@@ -1385,7 +1544,12 @@ function CompletedGroupCard({
         {/* Group name */}
         <Text
           numberOfLines={1}
-          style={{ fontSize: 15, fontWeight: "800", color: "#1A1A1A", marginBottom: 6 }}
+          style={{
+            fontSize: 15,
+            fontWeight: "800",
+            color: "#1A1A1A",
+            marginBottom: 6,
+          }}
         >
           {group.name}
         </Text>
@@ -1403,7 +1567,12 @@ function CompletedGroupCard({
             marginBottom: 5,
           }}
         >
-          <Ionicons name={badgeIcon} size={12} color={badgeColor} style={{ marginRight: 4 }} />
+          <Ionicons
+            name={badgeIcon}
+            size={12}
+            color={badgeColor}
+            style={{ marginRight: 4 }}
+          />
           <Text
             maxFontSizeMultiplier={1.35}
             style={{ fontSize: 12, fontWeight: "700", color: badgeColor }}
@@ -1416,16 +1585,24 @@ function CompletedGroupCard({
         <Text
           numberOfLines={1}
           maxFontSizeMultiplier={1.35}
-          style={{ fontSize: 12, fontWeight: "600", color: infoColor, fontFamily: "KumbhSans_600SemiBold" }}
+          style={{
+            fontSize: 12,
+            fontWeight: "600",
+            color: infoColor,
+            fontFamily: "KumbhSans_600SemiBold",
+          }}
         >
           {infoText}
         </Text>
       </View>
 
       {/* Chevron */}
-      <Ionicons name="chevron-forward" size={16} color="#CBD5E1" style={{ marginLeft: 8 }} />
+      <Ionicons
+        name="chevron-forward"
+        size={16}
+        color="#CBD5E1"
+        style={{ marginLeft: 8 }}
+      />
     </TouchableOpacity>
   );
 }
-
-

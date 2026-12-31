@@ -1,31 +1,42 @@
+import { AppRefreshIndicator } from "@/src/components/common/AppRefreshIndicator";
 import { BalanceText } from "@/src/components/common/BalanceText";
 import Header from "@/src/components/common/Header";
 import { PortfolioPreferenceMenu } from "@/src/components/common/PortfolioPreferenceMenu";
-import { AppRefreshIndicator } from "@/src/components/common/AppRefreshIndicator";
-import { Ionicons } from "@expo/vector-icons";
-import { useFocusEffect, router } from "expo-router";
-import { StatusBar } from "expo-status-bar";
-import { ArrowUp, Eye, EyeOff } from "lucide-react-native";
-import { useState, useEffect, useMemo, useCallback } from "react";
-import { Image, RefreshControl, ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { useDispatch, useSelector } from "react-redux";
-import { RootState } from "@/src/store";
-import Svg, { Path } from "react-native-svg";
-import {
-  useGetPortfoliosQuery,
-  useGetPortfolioConfigQuery,
-} from "@/src/store/api/portfolioApi";
-import { useGetSystemConfigsQuery } from "@/src/store/api/groupApi";
-import { Portfolio } from "@/src/types/portfolio";
 import { PortfolioDetailSkeleton } from "@/src/features/home/components/DashboardSkeletons";
+import { RootState } from "@/src/store";
+import { useGetSystemConfigsQuery } from "@/src/store/api/groupApi";
 import {
-  saveCompletedPortfolios,
+  useGetPortfolioConfigQuery,
+  useGetPortfoliosQuery,
+} from "@/src/store/api/portfolioApi";
+import {
   hydrateCompletedPortfolios,
   removeCompletedPortfolio,
+  saveCompletedPortfolios,
 } from "@/src/store/slices/completedPortfolioSlice";
+import { Portfolio } from "@/src/types/portfolio";
 import { isPortfolioCompleted } from "@/src/utils/formatters";
-import { getGroupedSubscribedRate, getSubscribedPortfolioRate } from "@/src/utils/interestTiers";
+import {
+  getGroupedSubscribedRate,
+  getSubscribedPortfolioRate,
+} from "@/src/utils/interestTiers";
+import { isImpactPortfolio, shouldShowCategoryInterest } from "@/src/utils/wealthPreference";
+import { Ionicons } from "@expo/vector-icons";
+import { router, useFocusEffect } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { ArrowUp, Eye, EyeOff } from "lucide-react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Image,
+  RefreshControl,
+  ScrollView,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
+import { useDispatch, useSelector } from "react-redux";
 
 const UnlockedPadlock = () => (
   <Svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -77,44 +88,60 @@ export default function WealthFixScreen() {
   const [activeTab, setActiveTab] = useState("locked"); // 'locked' or 'unlocked'
   const [refreshing, setRefreshing] = useState(false);
 
-  const portfolioPreference = useSelector(
-    (state: RootState) => state.portfolioPreference.fix
-  );
-  const showInterest = portfolioPreference !== "Impact Wealth";
+  const user = useSelector((state: RootState) => state.auth.user);
 
   const dispatch = useDispatch();
   const completedMap = useSelector(
-    (state: RootState) => state.completedPortfolio.completedMap
+    (state: RootState) => state.completedPortfolio.completedMap,
   );
 
-  const { data, isLoading: loading, refetch: refetchFix } = useGetPortfoliosQuery({ type: "wealthfix" });
+  const {
+    data,
+    isLoading: loading,
+    refetch: refetchFix,
+  } = useGetPortfoliosQuery({ type: "wealthfix" });
   const { data: configData } = useGetPortfolioConfigQuery();
   const { data: systemConfigData } = useGetSystemConfigsQuery();
   const rates = configData?.rates || (configData as any)?.data?.rates;
 
   const fixConfig = rates?.wealthfix || (rates as any)?.fix;
-  const minTargetKobo = fixConfig?.minTargetAmount ?? fixConfig?.minimumAmount ?? 100000;
-  const minDuration = fixConfig?.minDurationDays ?? fixConfig?.minimumTenureDays ?? 30;
-  const maxDuration = fixConfig?.maxDurationDays ?? fixConfig?.maximumTenureDays ?? 730;
-  const penaltyRate = fixConfig?.earlyLiquidationPenaltyRate ?? fixConfig?.earlyWithdrawalPenaltyPercentage ?? 2;
+  const minTargetKobo =
+    fixConfig?.minTargetAmount ?? fixConfig?.minimumAmount ?? 100000;
+  const minDuration =
+    fixConfig?.minDurationDays ?? fixConfig?.minimumTenureDays ?? 30;
+  const maxDuration =
+    fixConfig?.maxDurationDays ?? fixConfig?.maximumTenureDays ?? 730;
+  const penaltyRate =
+    fixConfig?.earlyLiquidationPenaltyRate ??
+    fixConfig?.earlyWithdrawalPenaltyPercentage ??
+    2;
   const annualRatePct = fixConfig?.annualInterestRate ?? 2;
 
   const minTargetNaira = minTargetKobo / 100;
-  const minTargetNairaFormatted = minTargetNaira.toLocaleString("en-NG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const minTargetNairaFormatted = minTargetNaira.toLocaleString("en-NG", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
   const dynamicRecommendations = useMemo(() => {
     // Approach B: Multiples of minTargetAmount (1x, 5x, 10x)
     const rec1Amount = minTargetNaira;
     const rec1Duration = minDuration;
-    const rec1Earn = Math.round(rec1Amount * (annualRatePct / 100) * (rec1Duration / 365));
+    const rec1Earn = Math.round(
+      rec1Amount * (annualRatePct / 100) * (rec1Duration / 365),
+    );
 
     const rec2Amount = minTargetNaira * 5;
     const rec2Duration = Math.min(365, maxDuration);
-    const rec2Earn = Math.round(rec2Amount * (annualRatePct / 100) * (rec2Duration / 365));
+    const rec2Earn = Math.round(
+      rec2Amount * (annualRatePct / 100) * (rec2Duration / 365),
+    );
 
     const rec3Amount = minTargetNaira * 10;
     const rec3Duration = maxDuration;
-    const rec3Earn = Math.round(rec3Amount * (annualRatePct / 100) * (rec3Duration / 365));
+    const rec3Earn = Math.round(
+      rec3Amount * (annualRatePct / 100) * (rec3Duration / 365),
+    );
 
     return [
       {
@@ -163,7 +190,7 @@ export default function WealthFixScreen() {
     useCallback(() => {
       refetchFix();
       (dispatch as any)(hydrateCompletedPortfolios());
-    }, [refetchFix, dispatch])
+    }, [refetchFix, dispatch]),
   );
 
   useEffect(() => {
@@ -176,8 +203,8 @@ export default function WealthFixScreen() {
       if (completed.length > 0) {
         dispatch(
           saveCompletedPortfolios(
-            completed.map((p) => ({ ...p, type: p.type || "wealthfix" }))
-          )
+            completed.map((p) => ({ ...p, type: p.type || "wealthfix" })),
+          ),
         );
       }
       // Evict any active plan that was mistakenly stored in completedMap
@@ -213,7 +240,7 @@ export default function WealthFixScreen() {
       combined.set(item.id, {
         ...item,
         type: item.type || "wealthfix",
-      })
+      }),
     );
     return Array.from(combined.values());
   }, [allGoals, completedMap]);
@@ -227,13 +254,25 @@ export default function WealthFixScreen() {
     return amountNum.toFixed(2).replace(/\d(?=(\d{3})+\.)/g, "$&,");
   };
 
-  const totalBalance = allGoals.reduce((sum, g) => sum + parseFloat(g.balance || "0"), 0);
+  const lockedInterestGoals = lockedGoals.filter((g) => !isImpactPortfolio(g, user?.wealthPreference));
+  const showInterest = shouldShowCategoryInterest(lockedGoals, user?.wealthPreference);
+  const totalBalance = allGoals.reduce(
+    (sum, g) => sum + parseFloat(g.balance || "0"),
+    0,
+  );
   const tiers = (configData?.tiers || (configData as any)?.data?.tiers) as any;
-  const activeFixRate = getGroupedSubscribedRate(lockedGoals, tiers);
-  const fixRateLabel = activeFixRate != null ? `${activeFixRate}% P.A.` : undefined;
+  const activeFixRate = getGroupedSubscribedRate(lockedInterestGoals, tiers);
+  const fixRateLabel =
+    showInterest && activeFixRate != null ? `${activeFixRate}% P.A.` : undefined;
   const dailyGrowthFormatted = (
-    allGoals.reduce((sum, g) => sum + (parseFloat(g.dailyGrowth?.toString() || "0") || 0), 0) / 100
-  ).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    lockedInterestGoals.reduce(
+      (sum, g) => sum + (parseFloat(g.dailyGrowth?.toString() || "0") || 0),
+      0,
+    ) / 100
+  ).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
   if (loading) {
     return (
@@ -242,7 +281,15 @@ export default function WealthFixScreen() {
         <Header
           title="WealthFix"
           onBack={handleBack}
-          rightElement={<PortfolioPreferenceMenu portfolioType="fix" />}
+          rightElement={
+          <PortfolioPreferenceMenu
+            portfolioType="fix"
+            portfolio={{
+              id: "fix-overview",
+              wealthPreference: showInterest ? "INTEREST_WEALTH" : "IMPACT_WEALTH",
+            }}
+          />
+        }
         />
         <PortfolioDetailSkeleton />
       </SafeAreaView>
@@ -255,7 +302,15 @@ export default function WealthFixScreen() {
       <Header
         title="WealthFix"
         onBack={handleBack}
-        rightElement={<PortfolioPreferenceMenu portfolioType="fix" />}
+        rightElement={
+          <PortfolioPreferenceMenu
+            portfolioType="fix"
+            portfolio={{
+              id: "fix-overview",
+              wealthPreference: showInterest ? "INTEREST_WEALTH" : "IMPACT_WEALTH",
+            }}
+          />
+        }
       />
 
       <AppRefreshIndicator refreshing={refreshing} topOffset={65} />
@@ -381,7 +436,11 @@ export default function WealthFixScreen() {
                   >
                     Your wealth grew by ₦{dailyGrowthFormatted} today
                   </Text>
-                  <ArrowUp size={14} color="#4CAF50" style={{ marginLeft: 4 }} />
+                  <ArrowUp
+                    size={14}
+                    color="#4CAF50"
+                    style={{ marginLeft: 4 }}
+                  />
                 </View>
               )}
             </View>
@@ -425,32 +484,35 @@ export default function WealthFixScreen() {
                   className="font-extrabold text-[13px] mr-1"
                   style={{ color: "#92400E" }}
                 >
-                  What’s New on WealthFix? 🔓
+                  What's on WealthFix? 🔓
                 </Text>
               </View>
               <View>
-                {[
-                  {
-                    title: "Guaranteed Returns:",
-                    text: "Your interest rate depends on how much you save and for how long.",
-                  },
-                  {
-                    title: "Fixed Terms & Rules:",
-                    text: `Minimum target amount is ₦${minTargetNairaFormatted}. Lock durations range from ${minDuration} to ${maxDuration} days.`,
-                  },
-                  {
-                    title: `Early Liquidation Rule:`,
-                    text: `Early termination attracts an early withdrawal penalty of ${penaltyRate}%.`,
-                  },
-                ].map((tip, i) => (
-                  <View key={i} className="flex-row mb-3 items-start">
+                {(showInterest
+                  ? [
+                      "Make your money work hard and grow into wealth",
+                      "Grow wealth with attractive returns up to 15% per annum.",
+                      "Minimum WealthFix duration of 90 days.",
+                      "You can start a WealthFix with as low as ₦10,000",
+                      "Early liquidation attracts a penalty.",
+                    ]
+                  : [
+                      "Make your money work hard and grow into wealth",
+                      "Minimum WealthFix duration of 90 days.",
+                      "You can start a WealthFix with as low as ₦10,000",
+                      "Early liquidation attracts a penalty.",
+                    ]
+                ).map((tip, i, arr) => (
+                  <View
+                    key={i}
+                    className={`flex-row items-start ${i < arr.length - 1 ? "mb-3" : ""}`}
+                  >
                     <Text className="mr-2 text-[12px] opacity-90">⭐</Text>
                     <Text
                       className="text-[12px] flex-1 leading-[17px] font-kumbh-semibold"
                       style={{ color: "#92400E" }}
                     >
-                      <Text className="font-extrabold">{tip.title}</Text>{" "}
-                      {tip.text}
+                      {tip}
                     </Text>
                   </View>
                 ))}
@@ -600,14 +662,21 @@ export default function WealthFixScreen() {
 
           {/* Fix List View */}
           <View style={{ width: "100%" }}>
-            {activeTab === "locked"
-              ? lockedGoals.length === 0 ? (
+            {activeTab === "locked" ? (
+              lockedGoals.length === 0 ? (
                 <View className="items-center justify-center py-20 px-10">
-                  <Text className="text-[#D48E00] font-bold text-[16px] mb-2">No locked funds</Text>
+                  <Text className="text-[#D48E00] font-bold text-[16px] mb-2">
+                    No locked funds
+                  </Text>
                 </View>
-              ) : lockedGoals.map((goal, index) => (
+              ) : (
+                lockedGoals.map((goal, index) => (
                   <View key={goal.id}>
-                    <FixListItem goal={goal} themeColor={THEME_COLOR} tiers={tiers} />
+                    <FixListItem
+                      goal={goal}
+                      themeColor={THEME_COLOR}
+                      tiers={tiers}
+                    />
                     {index < lockedGoals.length - 1 && (
                       <View
                         style={{
@@ -619,29 +688,34 @@ export default function WealthFixScreen() {
                     )}
                   </View>
                 ))
-              : unlockedGoals.length === 0 ? (
-                <View className="items-center justify-center py-20 px-10">
-                  <Text className="text-[#D48E00] font-bold text-[16px] mb-2">No unlocked funds</Text>
-                </View>
-              ) : unlockedGoals.map((goal, index) => (
-                  <View key={goal.id}>
-                    <FixListItem
-                      goal={goal}
-                      themeColor={THEME_COLOR}
-                      isUnlocked
-                      tiers={tiers}
+              )
+            ) : unlockedGoals.length === 0 ? (
+              <View className="items-center justify-center py-20 px-10">
+                <Text className="text-[#D48E00] font-bold text-[16px] mb-2">
+                  No unlocked funds
+                </Text>
+              </View>
+            ) : (
+              unlockedGoals.map((goal, index) => (
+                <View key={goal.id}>
+                  <FixListItem
+                    goal={goal}
+                    themeColor={THEME_COLOR}
+                    isUnlocked
+                    tiers={tiers}
+                  />
+                  {index < unlockedGoals.length - 1 && (
+                    <View
+                      style={{
+                        height: 1,
+                        backgroundColor: "#EEEEEE",
+                        marginBottom: 24,
+                      }}
                     />
-                    {index < unlockedGoals.length - 1 && (
-                      <View
-                        style={{
-                          height: 1,
-                          backgroundColor: "#EEEEEE",
-                          marginBottom: 24,
-                        }}
-                      />
-                    )}
-                  </View>
-                ))}
+                  )}
+                </View>
+              ))
+            )}
           </View>
         </View>
       </ScrollView>
@@ -649,7 +723,17 @@ export default function WealthFixScreen() {
   );
 }
 
-function FixListItem({ goal, themeColor, isUnlocked, tiers }: { goal: Portfolio, themeColor: string, isUnlocked?: boolean, tiers?: any[] }) {
+function FixListItem({
+  goal,
+  themeColor,
+  isUnlocked,
+  tiers,
+}: {
+  goal: Portfolio;
+  themeColor: string;
+  isUnlocked?: boolean;
+  tiers?: any[];
+}) {
   const initial = (goal.name || "W")[0].toUpperCase();
   const unlocked = Boolean(isUnlocked || isPortfolioCompleted(goal));
   const itemRate = getSubscribedPortfolioRate(goal, tiers);
@@ -663,8 +747,8 @@ function FixListItem({ goal, themeColor, isUnlocked, tiers }: { goal: Portfolio,
   const progress = unlocked
     ? 1
     : parseFloat(goal.targetAmount) > 0
-    ? parseFloat(goal.balance) / parseFloat(goal.targetAmount)
-    : 0;
+      ? parseFloat(goal.balance) / parseFloat(goal.targetAmount)
+      : 0;
 
   const growthVal =
     (goal as any).interestAccrued ??
@@ -673,11 +757,14 @@ function FixListItem({ goal, themeColor, isUnlocked, tiers }: { goal: Portfolio,
     (goal as any).totalYieldEarned ??
     "0";
 
-  const formattedDate = new Date(goal.maturityDate).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric"
-  });
+  const formattedDate = new Date(goal.maturityDate).toLocaleDateString(
+    "en-US",
+    {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    },
+  );
 
   const getDaysLeft = () => {
     const end = new Date(goal.maturityDate).getTime();
@@ -731,7 +818,14 @@ function FixListItem({ goal, themeColor, isUnlocked, tiers }: { goal: Portfolio,
             alignItems: "center",
           }}
         >
-          <View style={{ flexDirection: "row", alignItems: "center", flex: 1, marginRight: 8 }}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              flex: 1,
+              marginRight: 8,
+            }}
+          >
             <Text
               maxFontSizeMultiplier={1.35}
               style={{ fontSize: 13, fontWeight: "700", color: "#1A1A1A" }}
@@ -739,10 +833,20 @@ function FixListItem({ goal, themeColor, isUnlocked, tiers }: { goal: Portfolio,
             >
               {goal.name}
             </Text>
-            {itemRate != null ? (
+            {!isImpactPortfolio(goal) && itemRate != null ? (
               <View className="bg-[#FFF4E5] px-1.5 py-0.5 rounded-full ml-2">
-                <Text style={{ color: "#D48E00", fontSize: 9, fontWeight: "700" }}>
+                <Text
+                  style={{ color: "#D48E00", fontSize: 9, fontWeight: "700" }}
+                >
                   {itemRate}% P.A.
+                </Text>
+              </View>
+            ) : isImpactPortfolio(goal) ? (
+              <View className="bg-[#E6F4F4] px-1.5 py-0.5 rounded-full ml-2">
+                <Text
+                  style={{ color: "#155D5F", fontSize: 9, fontWeight: "700" }}
+                >
+                  Impact
                 </Text>
               </View>
             ) : null}
@@ -777,19 +881,26 @@ function FixListItem({ goal, themeColor, isUnlocked, tiers }: { goal: Portfolio,
           <View style={{ flex: 1, marginRight: 8 }}>
             <Text
               maxFontSizeMultiplier={1.35}
-              style={{ fontSize: 12, lineHeight: 16, color: "#4B5563", fontWeight: "600" }}
+              style={{
+                fontSize: 12,
+                lineHeight: 16,
+                color: "#4B5563",
+                fontWeight: "600",
+              }}
             >
               {goal.metadata?.category || "Fix"}
             </Text>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Text
-                maxFontSizeMultiplier={1.35}
-                style={{ fontSize: 12, color: "#166534", fontWeight: "700" }}
-              >
-                Wealth growth ₦{formatAmount(growthVal.toString())}{" "}
-              </Text>
-              <ArrowUp size={12} color="#4CAF50" />
-            </View>
+            {!isImpactPortfolio(goal) && (
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Text
+                  maxFontSizeMultiplier={1.35}
+                  style={{ fontSize: 12, color: "#166534", fontWeight: "700" }}
+                >
+                  Wealth growth ₦{formatAmount(growthVal.toString())}{" "}
+                </Text>
+                <ArrowUp size={12} color="#4CAF50" />
+              </View>
+            )}
           </View>
 
           {/* Progress Bar */}
@@ -822,7 +933,12 @@ function FixListItem({ goal, themeColor, isUnlocked, tiers }: { goal: Portfolio,
         >
           <Text
             maxFontSizeMultiplier={1.35}
-            style={{ fontSize: 12, lineHeight: 16, color: "#4B5563", fontWeight: "600" }}
+            style={{
+              fontSize: 12,
+              lineHeight: 16,
+              color: "#4B5563",
+              fontWeight: "600",
+            }}
           >
             End Date: {formattedDate}
           </Text>

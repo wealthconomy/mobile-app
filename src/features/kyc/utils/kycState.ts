@@ -1,21 +1,37 @@
 /**
  * Pure KYC status helper functions
  *
- * Normalizes document status checks across both OLD flow (ninStatus) and NEW flow (idStatus & faceStatus).
+ * Supports the new 3-Tier KYC Flow from GET /v1/kyc/status:
+ * - Level 1 (Deposits): Government ID + Selfie (tier1Status, canDeposit)
+ * - Level 2 (Withdrawals): BVN + DOB + Next of Kin (tier2Status, canWithdraw)
+ * - Level 3 (Investments / WealthVest): Proof of Address (tier3Status, canInvest)
  *
- * Examples:
- * 1. Old flow approval: { ninStatus: "Approved", faceStatus: "Approved" } -> idDocStatus="APPROVED", isLevel2Verified=true
- * 2. New flow approval: { idStatus: "Approved", faceStatus: "Approved", ninStatus: "Pending" } -> idDocStatus="APPROVED", isLevel2Verified=true
- * 3. Pending submission: { idImageUrl: "https://...", selfieUrl: "https://...", idStatus: "Pending" } -> hasLevel2Uploads=true, isLevel2Pending=true
+ * Also keeps legacy document-level helpers for backward compatibility.
  */
 
 export type DocStatus = "APPROVED" | "REJECTED" | "PENDING";
+export type TierStatus = "NOT_STARTED" | "PENDING" | "VERIFIED" | "REJECTED";
+
+export interface KycStatusLike {
+  currentLevel?: number;
+  status?: string;
+  tier1Status?: string;
+  tier2Status?: string;
+  tier3Status?: string;
+  canDeposit?: boolean;
+  canWithdraw?: boolean;
+  canInvest?: boolean;
+  nextRequirements?: string[];
+  kycRejectionReason?: string | null;
+  [key: string]: any;
+}
 
 export interface KycDocsLike {
   idStatus?: string;
   ninStatus?: string;
   faceStatus?: string;
   utilityStatus?: string;
+  bvn?: string | number;
   kycStatus?: string;
   status?: string;
   kycLevel?: number;
@@ -27,6 +43,8 @@ export interface KycDocsLike {
   addressDocUrl?: string;
   proofOfAddressUrl?: string;
   utilityBillUrl?: string;
+  nextOfKinName?: string;
+  nextOfKinPhone?: string;
   idRejectionReason?: string;
   ninRejectionReason?: string;
   faceRejectionReason?: string;
@@ -45,9 +63,156 @@ export interface AuthUserLike {
   idImageUrl?: string;
   faceImageUrl?: string;
   imageUrl?: string;
+  bvn?: string | number;
+  nextOfKinName?: string;
+  nextOfKinPhone?: string;
   kycRejectionReason?: string;
   rejectionReason?: string;
   [key: string]: any;
+}
+
+export function normalizeTierStatus(raw?: string | null): TierStatus {
+  const val = String(raw || "").trim().toUpperCase();
+  if (val === "VERIFIED" || val === "APPROVED" || val === "COMPLETED") {
+    return "VERIFIED";
+  }
+  if (val === "REJECTED" || val === "FAILED" || val === "DECLINED") {
+    return "REJECTED";
+  }
+  if (val === "PENDING" || val === "IN_REVIEW" || val === "SUBMITTED") {
+    return "PENDING";
+  }
+  return "NOT_STARTED";
+}
+
+/**
+ * Returns Tier 1 status (Government ID + Selfie — unlocks deposits).
+ */
+export function getTier1Status(
+  status?: KycStatusLike | null,
+  docs?: KycDocsLike | null,
+  user?: AuthUserLike | null
+): TierStatus {
+  if (status?.tier1Status) {
+    return normalizeTierStatus(status.tier1Status);
+  }
+  if (idDocStatus(docs) === "REJECTED" || faceDocStatus(docs) === "REJECTED") {
+    return "REJECTED";
+  }
+  if (idDocStatus(docs) === "APPROVED" && faceDocStatus(docs) === "APPROVED") {
+    return "VERIFIED";
+  }
+  if (hasLevel2Uploads(docs, user)) {
+    return "PENDING";
+  }
+  return "NOT_STARTED";
+}
+
+/**
+ * Returns Tier 2 status (BVN + DOB + Next of Kin — unlocks withdrawals).
+ */
+export function getTier2Status(
+  status?: KycStatusLike | null,
+  docs?: KycDocsLike | null,
+  user?: AuthUserLike | null
+): TierStatus {
+  if (status?.tier2Status) {
+    return normalizeTierStatus(status.tier2Status);
+  }
+  const hasBvn = Boolean(docs?.bvn || user?.bvn);
+  const hasNok = Boolean(
+    (docs?.nextOfKinName || user?.nextOfKinName) &&
+    (docs?.nextOfKinPhone || user?.nextOfKinPhone)
+  );
+  if (hasBvn && hasNok) {
+    const level = status?.currentLevel ?? docs?.kycLevel ?? user?.kycLevel ?? 0;
+    const st = String(status?.status || docs?.kycStatus || user?.kycStatus || "").toUpperCase();
+    if (level >= 2 && (st === "VERIFIED" || st === "APPROVED")) return "VERIFIED";
+    return "PENDING";
+  }
+  return "NOT_STARTED";
+}
+
+/**
+ * Returns Tier 3 status (Proof of Address — unlocks WealthVest investments).
+ */
+export function getTier3Status(
+  status?: KycStatusLike | null,
+  docs?: KycDocsLike | null,
+  user?: AuthUserLike | null
+): TierStatus {
+  if (status?.tier3Status) {
+    return normalizeTierStatus(status.tier3Status);
+  }
+  const utility = utilityDocStatus(docs);
+  if (utility === "REJECTED") return "REJECTED";
+  if (utility === "APPROVED") return "VERIFIED";
+  const level = status?.currentLevel ?? docs?.kycLevel ?? user?.kycLevel ?? 0;
+  if (level >= 3) return "VERIFIED";
+  if (hasLevel3AddressDoc(docs)) return "PENDING";
+  return "NOT_STARTED";
+}
+
+/**
+ * Whether user can deposit (unlocked immediately once KYC Level 1 is submitted).
+ */
+export function canUserDeposit(
+  status?: KycStatusLike | null,
+  docs?: KycDocsLike | null,
+  user?: AuthUserLike | null
+): boolean {
+  if (typeof status?.canDeposit === "boolean") {
+    return status.canDeposit;
+  }
+  const t1 = getTier1Status(status, docs, user);
+  return t1 === "PENDING" || t1 === "VERIFIED";
+}
+
+/**
+ * Whether user can withdraw (requires KYC Level 2 — BVN + Next of Kin).
+ */
+export function canUserWithdraw(
+  status?: KycStatusLike | null,
+  docs?: KycDocsLike | null,
+  user?: AuthUserLike | null
+): boolean {
+  if (typeof status?.canWithdraw === "boolean") {
+    return status.canWithdraw;
+  }
+  const t2 = getTier2Status(status, docs, user);
+  return t2 === "VERIFIED";
+}
+
+/**
+ * Whether user can invest in WealthVest (requires KYC Level 3 Proof of Address VERIFIED).
+ */
+export function canUserInvest(
+  status?: KycStatusLike | null,
+  docs?: KycDocsLike | null,
+  user?: AuthUserLike | null
+): boolean {
+  if (typeof status?.canInvest === "boolean") {
+    return status.canInvest;
+  }
+  return getTier3Status(status, docs, user) === "VERIFIED";
+}
+
+/**
+ * Level 3 (Proof of Address) can be submitted once KYC 1 or KYC 2 is submitted.
+ */
+export function canSubmitLevel3(
+  status?: KycStatusLike | null,
+  docs?: KycDocsLike | null,
+  user?: AuthUserLike | null
+): boolean {
+  const t1 = getTier1Status(status, docs, user);
+  const t2 = getTier2Status(status, docs, user);
+  return (
+    t1 === "PENDING" ||
+    t1 === "VERIFIED" ||
+    t2 === "PENDING" ||
+    t2 === "VERIFIED"
+  );
 }
 
 /**
@@ -197,12 +362,10 @@ export function isLevel3Verified(
   docs?: KycDocsLike | null,
   user?: AuthUserLike | null
 ): boolean {
-  if (!isLevel2Verified(docs, user)) return false;
-
   const utility = utilityDocStatus(docs);
   if (utility === "REJECTED") return false;
 
-  const currentLevel = docs?.currentLevel ?? docs?.kycLevel ?? user?.kycLevel ?? 1;
+  const currentLevel = docs?.currentLevel ?? docs?.kycLevel ?? user?.kycLevel ?? 0;
   return currentLevel >= 3 || utility === "APPROVED";
 }
 
@@ -213,7 +376,6 @@ export function isLevel3Rejected(
   docs?: KycDocsLike | null,
   user?: AuthUserLike | null
 ): boolean {
-  if (!isLevel2Verified(docs, user)) return false;
   if (isLevel3Verified(docs, user)) return false;
   if (!hasLevel3AddressDoc(docs)) return false;
 
@@ -227,7 +389,6 @@ export function isLevel3Pending(
   docs?: KycDocsLike | null,
   user?: AuthUserLike | null
 ): boolean {
-  if (!isLevel2Verified(docs, user)) return false;
   if (isLevel3Verified(docs, user)) return false;
   if (isLevel3Rejected(docs, user)) return false;
   if (!hasLevel3AddressDoc(docs)) return false;
@@ -238,8 +399,6 @@ export function isLevel3Pending(
 
 /**
  * Returns the rejection reason for ID document.
- * Picks the first non-empty of idRejectionReason, ninRejectionReason, rejectionReason.
- * When ID is REJECTED and all are empty, falls back to docs.kycRejectionReason.
  */
 export function idRejectionText(docs?: KycDocsLike | null): string | null {
   if (!docs) return null;
@@ -267,8 +426,6 @@ export function idRejectionText(docs?: KycDocsLike | null): string | null {
 
 /**
  * Returns the rejection reason for Face/Selfie document.
- * Picks the first non-empty of faceRejectionReason, rejectionReason.
- * When Face is REJECTED and both are empty, falls back to docs.kycRejectionReason.
  */
 export function faceRejectionText(docs?: KycDocsLike | null): string | null {
   if (!docs) return null;
@@ -295,8 +452,6 @@ export function faceRejectionText(docs?: KycDocsLike | null): string | null {
 
 /**
  * Returns the rejection reason for Utility/Proof of Address document.
- * Picks the first non-empty of utilityRejectionReason, rejectionReason.
- * When Utility is REJECTED and both are empty, falls back to docs.kycRejectionReason.
  */
 export function utilityRejectionText(docs?: KycDocsLike | null): string | null {
   if (!docs) return null;
@@ -320,4 +475,3 @@ export function utilityRejectionText(docs?: KycDocsLike | null): string | null {
 
   return null;
 }
-
